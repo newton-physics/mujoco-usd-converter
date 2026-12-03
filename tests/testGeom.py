@@ -324,7 +324,7 @@ class TestGeom(ConverterTestCase):
         self.assertEqual(prim.GetAttribute("mjc:priority").Get(), 0)
         self.assertEqual(prim.GetAttribute("mjc:shellinertia").Get(), False)
         self.assertEqual(prim.GetAttribute("mjc:solimp").Get(), [0.9, 0.95, 0.001, 0.5, 2.0])
-        self.assertEqual(prim.GetAttribute("mjc:solmix").Get(), 1.0)
+        self.assertFalse(prim.HasProperty("mjc:solmix"))
         self.assertEqual(prim.GetAttribute("mjc:solref").Get(), [0.02, 1.0])
 
     def test_mjc_collision_schema_authored(self):
@@ -359,7 +359,7 @@ class TestGeom(ConverterTestCase):
         self.assertAlmostEqual(prim.GetAttribute("newton:contactGap").Get(), 0.02)
         self.assertAlmostEqual(prim.GetAttribute("newton:contactMargin").Get(), 0.03)
         self.assertEqual(prim.GetAttribute("mjc:solimp").Get(), [0.95, 0.99, 0.001, 0.5, 2.0])
-        self.assertEqual(prim.GetAttribute("mjc:solmix").Get(), 0.9)
+        self.assertFalse(prim.HasProperty("mjc:solmix"))
         self.assertEqual(prim.GetAttribute("mjc:solref").Get(), [0.05, 1.0])
 
 
