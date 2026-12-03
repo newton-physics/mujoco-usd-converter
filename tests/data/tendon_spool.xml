@@ -1,0 +1,21 @@
+<mujoco model="tendon_spool">
+    <worldbody>
+        <body name="drum_body">
+            <joint name="drum_joint" type="hinge" axis="0 1 0"/>
+            <geom name="drum" type="cylinder" size="0.04 0.035" zaxis="0 1 0"/>
+            <site name="rope_end" pos="0.04 0 0"/>
+        </body>
+        <body name="load" pos="0.3 0 0">
+            <freejoint/>
+            <geom type="sphere" size="0.02"/>
+            <site name="hook"/>
+        </body>
+    </worldbody>
+    <tendon>
+        <spatial name="rope">
+            <site site="rope_end"/>
+            <geom geom="drum" turns="1"/>
+            <site site="hook"/>
+        </spatial>
+    </tendon>
+</mujoco>

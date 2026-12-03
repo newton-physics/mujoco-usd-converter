@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 The Newton Developers
 # SPDX-License-Identifier: Apache-2.0
+import math
 import pathlib
 import tempfile
 from dataclasses import dataclass
@@ -175,3 +176,7 @@ class Converter:
             Tf.Warn("frame scale is not supported")
         if any(joint.springyield for joint in spec.joints) or any(tendon.springyield for tendon in spec.tendons):
             Tf.Warn("springyield is not supported")
+        if any(not math.isnan(wrap.turns) for tendon in spec.tendons for wrap in tendon.path):
+            Tf.Warn("tendon spools are not supported")
+        if spec.option.solmix != mujoco.mjtSolMix.mjSOLMIX_AVERAGE or spec.option.fricmix != mujoco.mjtFricMix.mjFRICMIX_MAX:
+            Tf.Warn("the solmix and fricmix options are not supported")

@@ -7,6 +7,16 @@
   - `rgba` color channels outside `[0, 1]` are clamped with a warning, instead of being written as out-of-range colors
   - The warning names the material and attribute as written in the MJCF; the `shininess` warning explains that MuJoCo's `shininess` is a normalized value of the OpenGL shininess, so `roughness` is `1 - shininess`
   - Negative `emission` values are ignored with a warning, where they were previously ignored silently
+- Stopped authoring `mjc:solmix`, which MuJoCo 4.1 removed from geoms and the MjcPhysics schema
+  - MuJoCo 4.1 no longer accepts `solmix` on MJCF geoms; use `priority` when one collider's contact parameters should take precedence
+- Added a warning for MuJoCo 4.1's tendon spools, which are not supported
+  - The MjcPhysics schema cannot mark a tendon's geom wrap as a spool, so a geom with `turns` is converted as an ordinary wrap and the tendon no longer winds around it
+- Added a warning for MuJoCo 4.1's `solmix` and `fricmix` options, which are not supported
+  - The MjcPhysics schema has no contact parameter mixing options, so MuJoCo's USD decoder uses the default `average` and `max` mixing
+
+## Dependencies
+
+- Updated to `mujoco-core>=4.1.0,<4.2` to align with Newton 1.9
 
 # 0.10.0
 
