@@ -1,13 +1,13 @@
 # Unreleased
 
-## Breaking Changes
+## Fixes
 
-- Removed per-geom `solmix` authoring, which MuJoCo 4.1 removed
-  - Remove `solmix` from MJCF geoms; use `priority` when one collider's contact parameters should take precedence
+- Stopped authoring `mjc:solmix`, which MuJoCo 4.1 removed from geoms and the MjcPhysics schema
+  - MuJoCo 4.1 no longer accepts `solmix` on MJCF geoms; use `priority` when one collider's contact parameters should take precedence
 
 ## Dependencies
 
-- Updated to `mujoco-core>=4.1.0,<4.2`
+- Updated to `mujoco-core>=4.1.0,<4.2` to align with Newton 1.9
 
 # 0.10.0
 
