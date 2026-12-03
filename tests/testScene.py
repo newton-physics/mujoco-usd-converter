@@ -286,6 +286,23 @@ class TestScene(ConverterTestCase):
                     self.assertTrue(all(attr.HasAuthoredValue() for attr in range_attrs))
                     self.assertEqual(tuple(attr.Get() for attr in range_attrs), expected)
 
+    def test_scene_solmix_warns(self):
+        # The MjcPhysics schema has no contact parameter mixing options, so MuJoCo's defaults apply
+        self.__assert_mixing_option_warns(pathlib.Path("./tests/data/scene_solmix.xml"))
+
+    def test_scene_fricmix_warns(self):
+        self.__assert_mixing_option_warns(pathlib.Path("./tests/data/scene_fricmix.xml"))
+
+    def __assert_mixing_option_warns(self, model: pathlib.Path):
+        with usdex.test.ScopedDiagnosticChecker(
+            self,
+            [(Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*the solmix and fricmix options are not supported.*")],
+            level=usdex.core.DiagnosticsLevel.eWarning,
+        ):
+            asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
+        stage: Usd.Stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+
     def test_scene_discrete_integrator(self):
         model = pathlib.Path("./tests/data/scene_discrete_integrator.xml")
         with usdex.test.ScopedDiagnosticChecker(

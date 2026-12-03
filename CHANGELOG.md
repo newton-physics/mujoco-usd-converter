@@ -4,6 +4,10 @@
 
 - Stopped authoring `mjc:solmix`, which MuJoCo 4.1 removed from geoms and the MjcPhysics schema
   - MuJoCo 4.1 no longer accepts `solmix` on MJCF geoms; use `priority` when one collider's contact parameters should take precedence
+- Added a warning for MuJoCo 4.1's tendon spools, which are not supported
+  - The MjcPhysics schema cannot mark a tendon's geom wrap as a spool, so a geom with `turns` is converted as an ordinary wrap and the tendon no longer winds around it
+- Added a warning for MuJoCo 4.1's `solmix` and `fricmix` options, which are not supported
+  - The MjcPhysics schema has no contact parameter mixing options, so MuJoCo's USD decoder uses the default `average` and `max` mixing
 
 ## Dependencies
 

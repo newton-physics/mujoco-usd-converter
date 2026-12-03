@@ -1,0 +1,8 @@
+<mujoco model="scene_solmix">
+    <option solmix="series"/>
+    <worldbody>
+        <body>
+            <geom type="box" size="0.1 0.1 0.1"/>
+        </body>
+    </worldbody>
+</mujoco>

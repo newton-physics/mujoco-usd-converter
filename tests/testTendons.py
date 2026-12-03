@@ -561,3 +561,15 @@ class TestTendons(ConverterTestCase):
             asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
         stage: Usd.Stage = Usd.Stage.Open(asset.path)
         self.assertIsValidUsd(stage)
+
+    def test_spool_warns(self):
+        # The MjcPhysics schema cannot mark a wrap target as a spool, so the drum converts as an ordinary cylinder wrap
+        model = pathlib.Path("./tests/data/tendon_spool.xml")
+        with usdex.test.ScopedDiagnosticChecker(
+            self,
+            [(Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*tendon spools are not supported.*")],
+            level=usdex.core.DiagnosticsLevel.eWarning,
+        ):
+            asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
+        stage: Usd.Stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
