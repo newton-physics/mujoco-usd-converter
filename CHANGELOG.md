@@ -2,6 +2,11 @@
 
 ## Fixes
 
+- Fixed out-of-range material values stopping the conversion or being written unclamped
+  - `shininess`, `metallic`, and the alpha of `rgba` outside `[0, 1]` are clamped to the range with a warning, instead of stopping the conversion with a `usd-exchange` error
+  - `rgba` color channels outside `[0, 1]` are clamped with a warning, instead of being written as out-of-range colors
+  - The warning names the material and attribute as written in the MJCF; the `shininess` warning explains that MuJoCo's `shininess` is a normalized value of the OpenGL shininess, so `roughness` is `1 - shininess`
+  - Negative `emission` values are ignored with a warning, where they were previously ignored silently
 - Stopped authoring `mjc:solmix`, which MuJoCo 4.1 removed from geoms and the MjcPhysics schema
   - MuJoCo 4.1 no longer accepts `solmix` on MJCF geoms; use `priority` when one collider's contact parameters should take precedence
 - Added a warning for MuJoCo 4.1's tendon spools, which are not supported
