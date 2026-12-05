@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import pathlib
+from itertools import combinations
 
+import numpy as np
 import usdex.core
 import usdex.test
 from pxr import Sdf, Tf, Usd, UsdGeom, UsdShade
@@ -12,6 +14,66 @@ from tests.util.ConverterTestCase import ConverterTestCase
 
 
 class TestMesh(ConverterTestCase):
+
+    def test_inline_vertex_only_mesh(self):
+        model_path = pathlib.Path(self.tmpDir()) / "inline.xml"
+        vertices = "0 0 0  1 0 0  0 1 0  0 0 1"
+        model_path.write_text(
+            f"""
+            <mujoco model="inline">
+                <asset>
+                    <mesh name="scaled" vertex="{vertices}" scale="2 3 4"/>
+                    <mesh name="reflected" vertex="{vertices}" scale="-2 3 4"
+                          refpos=".25 .5 .75" refquat=".7071067811865476 0 0 .7071067811865476"
+                          normal="0 0 1  0 0 1  0 0 1  0 0 1"
+                          texcoord="0 0  1 0  0 1  1 1"/>
+                </asset>
+                <worldbody>
+                    <geom name="scaledGeom" type="mesh" mesh="scaled" pos="1 2 3"
+                          quat=".7071067811865476 0 0 .7071067811865476"/>
+                    <geom name="reflectedGeom" type="mesh" mesh="reflected" pos="-1 -2 -3"/>
+                </worldbody>
+            </mujoco>
+            """,
+            encoding="utf-8",
+        )
+        asset = mujoco_usd_converter.Converter().convert(model_path, self.tmpDir())
+        stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+
+        expected_points = {
+            "scaledGeom": {(1, 2, 3), (1, 4, 3), (-2, 2, 3), (1, 2, 7)},
+            "reflectedGeom": {(0, -1.25, -6), (0, -4.25, -6), (-2, -1.25, -6), (0, -1.25, -2)},
+        }
+        expected_uvs = {(0, -1.25, -6): (0, 0), (0, -4.25, -6): (1, 0), (-2, -1.25, -6): (0, 1), (0, -1.25, -2): (1, 1)}
+        for name, expected in expected_points.items():
+            with self.subTest(geom=name):
+                mesh = UsdGeom.Mesh(stage.GetPrimAtPath(f"/inline/Geometry/{name}"))
+                self.assertTrue(mesh)
+                world = np.array(mesh.ComputeLocalToWorldTransform(Usd.TimeCode.Default()))
+                points = np.array(mesh.GetPointsAttr().Get()) @ world[:3, :3] + world[3, :3]
+                rounded = [tuple(round(float(value), 5) for value in point) for point in points]
+                self.assertEqual(set(rounded), expected)
+
+                counts = mesh.GetFaceVertexCountsAttr().Get()
+                indices = np.array(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+                self.assertEqual(list(counts), [3, 3, 3, 3])
+                actual_faces = {frozenset(rounded[index] for index in face) for face in indices}
+                self.assertEqual(actual_faces, {frozenset(face) for face in combinations(expected, 3)})
+                center = points.mean(axis=0)
+                for face in indices:
+                    triangle = points[face]
+                    normal = np.cross(triangle[1] - triangle[0], triangle[2] - triangle[0])
+                    self.assertGreater(np.dot(normal, triangle.mean(axis=0) - center), 0)
+
+                if name == "reflectedGeom":
+                    primvars = UsdGeom.PrimvarsAPI(mesh)
+                    uvs = primvars.GetPrimvar("st").ComputeFlattened()
+                    for index, uv in zip(indices.reshape(-1), uvs):
+                        self.assertEqual(tuple(round(float(value), 5) for value in uv), expected_uvs[rounded[index]])
+                    normals = np.array(primvars.GetPrimvar("normals").ComputeFlattened())
+                    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+                    np.testing.assert_allclose(normals, np.tile([0, 0, 1], (len(normals), 1)), atol=1e-6)
 
     def test_mesh_conversion(self):
         model_path = pathlib.Path("./tests/data/meshes.xml")
