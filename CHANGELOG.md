@@ -1,3 +1,10 @@
+# Unreleased
+
+## Fixes
+
+- Fixed contacts being suppressed between bodies connected by `equality/connect` or `equality/weld`
+  - Explicit contact exclusions and other collision filters still apply
+
 # 0.11.0
 
 ## Fixes
