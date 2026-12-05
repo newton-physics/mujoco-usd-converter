@@ -3,6 +3,8 @@
 ## Fixes
 
 - Fixed implicit body-based weld poses for rotated bodies, so the initial joint frames agree with MuJoCo
+- Fixed contacts being suppressed between bodies connected by `equality/connect` or `equality/weld`
+  - Explicit contact exclusions and other collision filters still apply
 
 ## Dependencies
 
