@@ -3,6 +3,7 @@
 import math
 import pathlib
 
+import mujoco
 import usd_validation_nvidia
 import usdex.test
 from pxr import Gf, Sdf, Tf, Usd, UsdPhysics
@@ -28,6 +29,62 @@ class TestEqualities(ConverterTestCase):
             return property.HasAuthoredValue()
         else:
             return property.HasAuthoredTargets()
+
+    def test_equalities_preserve_contacts(self):
+        names = ("weld_body", "connect_body", "weld_site", "connect_site", "excluded")
+        bodies = []
+        for index, name in enumerate(names):
+            for side, offset in ((1, 0.0), (2, 0.15)):
+                part = f"{name}_{side}"
+                bodies.append(
+                    f'<body name="{part}" pos="{index + offset} 0 0"><freejoint/>'
+                    f'<geom name="{part}" type="sphere" size="0.1"/><site name="{part}_site"/></body>'
+                )
+        xml = f"""
+        <mujoco model="equality_contacts">
+          <worldbody>{''.join(bodies)}</worldbody>
+          <contact><exclude body1="excluded_1" body2="excluded_2"/></contact>
+          <equality>
+            <weld name="weld_body" body1="weld_body_1" body2="weld_body_2"/>
+            <connect name="connect_body" body1="connect_body_1" body2="connect_body_2" anchor="0 0 0"/>
+            <weld name="weld_site" site1="weld_site_1_site" site2="weld_site_2_site"/>
+            <connect name="connect_site" site1="connect_site_1_site" site2="connect_site_2_site"/>
+            <weld name="excluded" body1="excluded_1" body2="excluded_2"/>
+          </equality>
+        </mujoco>
+        """
+        source = pathlib.Path(self.tmpDir()) / "equality_contacts.xml"
+        source.write_text(xml, encoding="utf-8")
+        model = mujoco.MjModel.from_xml_path(str(source))
+        data = mujoco.MjData(model)
+        asset = mujoco_usd_converter.Converter().convert(source, self.tmpDir("usd"))
+        stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+
+        expected = {frozenset((f"{name}_1", f"{name}_2")) for name in names[:-1]}
+        for active in (True, False):
+            with self.subTest(active=active):
+                data.eq_active[:] = active
+                mujoco.mj_forward(model, data)
+                contacts = {frozenset((model.geom(contact.geom1).name, model.geom(contact.geom2).name)) for contact in data.contact[: data.ncon]}
+                self.assertEqual(contacts, expected)
+
+                for name in names:
+                    joint = UsdPhysics.Joint(stage.GetPrimAtPath(f"/equality_contacts/Physics/{name}"))
+                    joint.GetJointEnabledAttr().Set(active)
+                descriptions = UsdPhysics.UsdPhysicsLoadStageFromPrimRange(stage, ["/"])
+                filtered = {
+                    frozenset((body.primPath.name, target.name))
+                    for body in descriptions[UsdPhysics.ObjectType.RigidBody][1]
+                    for target in body.filteredCollisions
+                }
+                joints = [
+                    joint for kind in (UsdPhysics.ObjectType.FixedJoint, UsdPhysics.ObjectType.SphericalJoint) for joint in descriptions[kind][1]
+                ]
+                self.assertEqual(len(joints), len(names))
+                self.assertTrue(all(joint.jointEnabled == active for joint in joints))
+                allowed = {frozenset((joint.body0.name, joint.body1.name)) for joint in joints if joint.collisionEnabled}
+                self.assertEqual(allowed - filtered, contacts)
 
     def test_weld_equality_schema(self):
         # Test that weld equality attributes are authored correctly
