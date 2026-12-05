@@ -1,3 +1,10 @@
+# Unreleased
+
+## Fixes
+
+- Fixed conversion failing for inline MJCF meshes defined by vertices instead of a mesh file
+  - The converted geometry includes MuJoCo's generated convex-hull faces when no faces are provided
+
 # 0.11.0
 
 ## Fixes
