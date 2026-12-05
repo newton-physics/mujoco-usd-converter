@@ -25,13 +25,13 @@ def convert_meshes(data: ConversionData):
     geo_scope = data.libraries[Tokens.Geometry].GetDefaultPrim()
     source_names = [get_mesh_name(x) for x in data.spec.meshes]
     safe_names = data.name_cache.getPrimNames(geo_scope, source_names)
-    for mesh, source_name, safe_name in zip(data.spec.meshes, source_names, safe_names):
+    for mesh_index, (mesh, source_name, safe_name) in enumerate(zip(data.spec.meshes, source_names, safe_names)):
         mesh_prim: Usd.Prim = usdex.core.defineXform(geo_scope, safe_name).GetPrim()
         data.references[Tokens.Geometry][source_name] = mesh_prim
         # FUTURE: specialize from class
         if source_name != safe_name:
             usdex.core.setDisplayName(mesh_prim, source_name)
-        convert_mesh(mesh_prim, mesh, data)
+        convert_mesh(mesh_prim, mesh, data, mesh_index)
 
     usdex.core.saveStage(data.libraries[Tokens.Geometry], comment=f"Mesh Library for {data.spec.modelname}. {data.comment}")
 
@@ -45,10 +45,10 @@ def get_mesh_name(mesh: mujoco.MjsMesh) -> str:
         return f"Mesh_{mesh.id}"
 
 
-def convert_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData):
+def convert_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData, mesh_index: int):
     if not mesh.file:
-        # FUTURE: support inline meshes
-        raise Tf.RaiseRuntimeError(f"Mesh {mesh.name} has no file")
+        convert_inline_mesh(prim, mesh, data, mesh_index)
+        return
 
     mesh_file = pathlib.Path(data.spec.modelfiledir) / pathlib.Path(mesh.compiler.meshdir) / pathlib.Path(mesh.file)
     if not mesh_file.exists():
@@ -64,6 +64,53 @@ def convert_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData):
         )
 
     set_mesh_transform(mesh_prim, mesh)
+
+
+def convert_inline_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData, mesh_index: int) -> UsdGeom.Mesh:
+    model = data.get_model()
+    mesh_id = model.mesh(mesh.name).id if mesh.name else mesh_index
+    vertex_start = model.mesh_vertadr[mesh_id]
+    face_start = model.mesh_faceadr[mesh_id]
+    normal_start = model.mesh_normaladr[mesh_id]
+    faces = slice(face_start, face_start + model.mesh_facenum[mesh_id])
+
+    # Compiled vertices and normals are in the mesh's principal-inertia frame. Restore the
+    # compiled pose: reference pose and scale are already included and must not be applied again.
+    rotation = np.empty(9)
+    mujoco.mju_quat2Mat(rotation, model.mesh_quat[mesh_id])
+    rotation = rotation.reshape(3, 3)
+    vertices = model.mesh_vert[vertex_start : vertex_start + model.mesh_vertnum[mesh_id]]
+    points = vertices @ rotation.T + model.mesh_pos[mesh_id]
+    normal_values = model.mesh_normal[normal_start : normal_start + model.mesh_normalnum[mesh_id]] @ rotation.T
+    normals = usdex.core.Vec3fPrimvarData(
+        UsdGeom.Tokens.faceVarying,
+        Vt.Vec3fArray.FromNumpy(normal_values.astype(np.float32)),
+        Vt.IntArray.FromNumpy(model.mesh_facenormal[faces].reshape(-1)),
+    )
+    normals.index()
+
+    uvs = None
+    texcoord_start = model.mesh_texcoordadr[mesh_id]
+    if texcoord_start >= 0:
+        texcoords = model.mesh_texcoord[texcoord_start : texcoord_start + model.mesh_texcoordnum[mesh_id]]
+        uvs = usdex.core.Vec2fPrimvarData(
+            UsdGeom.Tokens.faceVarying,
+            Vt.Vec2fArray.FromNumpy(texcoords),
+            Vt.IntArray.FromNumpy(model.mesh_facetexcoord[faces].reshape(-1)),
+        )
+        uvs.index()
+
+    usd_mesh = usdex.core.definePolyMesh(
+        prim,
+        Vt.IntArray([3] * model.mesh_facenum[mesh_id]),
+        Vt.IntArray.FromNumpy(model.mesh_face[faces].reshape(-1)),
+        Vt.Vec3fArray.FromNumpy(points.astype(np.float32)),
+        normals,
+        uvs,
+    )
+    if not usd_mesh:
+        Tf.RaiseRuntimeError(f'Failed to convert inline mesh "{prim.GetPath()}"')
+    return usd_mesh
 
 
 def set_mesh_transform(usd_mesh: UsdGeom.Mesh, mesh: mujoco.MjsMesh) -> None:
