@@ -1,0 +1,20 @@
+<mujoco model="equality_weld_rotated_bodies">
+  <option gravity="0 0 0">
+    <flag contact="disable"/>
+  </option>
+  <worldbody>
+    <body name="a" pos="1 2 3" quat=".7071067811865476 0 0 .7071067811865476">
+      <freejoint/>
+      <geom type="sphere" size=".1" mass="1"/>
+    </body>
+    <body name="b" pos="-2 1 4" quat=".8660254037844386 .5 0 0">
+      <freejoint/>
+      <geom type="sphere" size=".1" mass="1"/>
+    </body>
+  </worldbody>
+  <equality>
+    <weld name="a_to_b" body1="a" body2="b" anchor=".1 -.2 .15"/>
+    <weld name="b_to_a" body1="b" body2="a" anchor=".1 -.2 .15"/>
+    <weld name="a_to_world" body1="a" anchor=".1 -.2 .15"/>
+  </equality>
+</mujoco>

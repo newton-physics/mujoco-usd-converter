@@ -240,47 +240,55 @@ class TestEqualities(ConverterTestCase):
         self.assertTrue(joint_weld_sites_separated.GetJointEnabledAttr().Get())
 
     def test_body_weld_implicit_relative_pose_of_rotated_bodies(self):
-        for first, second in (("a", "b"), ("b", "a"), ("a", None)):
-            with self.subTest(body1=first, body2=second):
-                body2 = f'body2="{second}"' if second else ""
-                model_path = pathlib.Path(self.tmpDir()) / "rotated_weld.xml"
-                model_path.write_text(
-                    f"""<mujoco model="rotated_weld">
-                      <option gravity="0 0 0"><flag contact="disable"/></option>
-                      <worldbody>
-                        <body name="a" pos="1 2 3" quat=".7071067811865476 0 0 .7071067811865476">
-                          <freejoint/><geom type="sphere" size=".1" mass="1"/>
-                        </body>
-                        <body name="b" pos="-2 1 4" quat=".8660254037844386 .5 0 0">
-                          <freejoint/><geom type="sphere" size=".1" mass="1"/>
-                        </body>
-                      </worldbody>
-                      <equality><weld name="w" body1="{first}" {body2} anchor=".1 -.2 .15"/></equality>
-                    </mujoco>"""
-                )
-                native = mujoco.MjModel.from_xml_path(str(model_path))
-                native_data = mujoco.MjData(native)
-                mujoco.mj_forward(native, native_data)
-                np.testing.assert_allclose(native_data.efc_pos[:6], 0, atol=1e-12)
+        # The body rotations deliberately do not commute; translation-only poses would
+        # give the same result for either order. The world endpoint has an identity
+        # transform, so it is a control rather than regression coverage for the order.
+        model_path = pathlib.Path("./tests/data/equality_weld_rotated_bodies.xml")
+        native = mujoco.MjModel.from_xml_path(str(model_path))
+        native_data = mujoco.MjData(native)
+        mujoco.mj_forward(native, native_data)
+        self.assertEqual(native.neq, 3)
+        self.assertEqual(native_data.nefc, 6 * native.neq)
+        np.testing.assert_array_equal(native_data.efc_type, np.full(native_data.nefc, mujoco.mjtConstraint.mjCNSTR_EQUALITY))
+        np.testing.assert_array_equal(np.sort(native_data.efc_id), np.repeat(np.arange(native.neq), 6))
+        np.testing.assert_allclose(native_data.efc_pos, 0, atol=1e-12, rtol=0)
 
-                asset = mujoco_usd_converter.Converter().convert(model_path, self.tmpDir(f"converted_{first}_{second}"))
-                stage = Usd.Stage.Open(asset.path)
-                self.assertIsValidUsd(stage)
-                joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath("/rotated_weld/Physics/w"))
-                cache = UsdGeom.XformCache()
+        asset = mujoco_usd_converter.Converter().convert(model_path, self.tmpDir())
+        stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+        cache = UsdGeom.XformCache()
+        for name, first, second in (("a_to_b", "a", "b"), ("b_to_a", "b", "a"), ("a_to_world", "a", None)):
+            with self.subTest(weld=name):
+                equality_id = mujoco.mj_name2id(native, mujoco.mjtObj.mjOBJ_EQUALITY, name)
+                self.assertGreaterEqual(equality_id, 0)
+                self.assertEqual(native.eq_obj1id[equality_id], native.body(first).id)
+                native_body2 = int(native.eq_obj2id[equality_id])
+                self.assertEqual(native_body2, native.body(second).id if second else 0)
+
+                joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath(f"/equality_weld_rotated_bodies/Physics/{name}"))
+                self.assertTrue(joint)
                 frames = []
-                for target, position, rotation in (
-                    (joint.GetBody0Rel(), joint.GetLocalPos0Attr(), joint.GetLocalRot0Attr()),
-                    (joint.GetBody1Rel(), joint.GetLocalPos1Attr(), joint.GetLocalRot1Attr()),
+                for target, position, rotation, expected_path in (
+                    (
+                        joint.GetBody0Rel(),
+                        joint.GetLocalPos0Attr(),
+                        joint.GetLocalRot0Attr(),
+                        f"/equality_weld_rotated_bodies/Geometry/{first}",
+                    ),
+                    (
+                        joint.GetBody1Rel(),
+                        joint.GetLocalPos1Attr(),
+                        joint.GetLocalRot1Attr(),
+                        f"/equality_weld_rotated_bodies/Geometry/{second}" if second else "/equality_weld_rotated_bodies",
+                    ),
                 ):
                     paths = target.GetTargets()
-                    self.assertEqual(len(paths), 1)
+                    self.assertEqual(paths, [Sdf.Path(expected_path)])
                     prim = stage.GetPrimAtPath(paths[0])
                     local = Gf.Matrix4d(Gf.Rotation(Gf.Quatd(rotation.Get())), Gf.Vec3d(position.Get()))
                     frames.append(local * cache.GetLocalToWorldTransform(prim))
 
-                native_body2 = int(native.eq_obj2id[0])
-                expected = native_data.xpos[native_body2] + native_data.xmat[native_body2].reshape(3, 3) @ native.eq_data[0, :3]
+                expected = native_data.xpos[native_body2] + native_data.xmat[native_body2].reshape(3, 3) @ native.eq_data[equality_id, :3]
                 for frame in frames:
                     np.testing.assert_allclose(frame.ExtractTranslation(), expected, atol=1e-6, rtol=0)
                 self.assertRotationsAlmostEqual(Gf.Quatf(frames[0].ExtractRotationQuat()), Gf.Quatf(frames[1].ExtractRotationQuat()))

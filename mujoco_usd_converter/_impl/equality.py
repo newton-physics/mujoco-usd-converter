@@ -107,7 +107,7 @@ def convert_equality(
                 body0_xform = xform_cache.GetLocalToWorldTransform(body0)
                 body1_xform = xform_cache.GetLocalToWorldTransform(body1)
 
-                # Gf matrices use row vectors: local * parent = world.
+                # body1 pose in body0's frame; Gf composes row vectors (local * parent = world)
                 relative_xform = body1_xform * body0_xform.GetInverse()
                 relpose_pos = Gf.Vec3d(relative_xform.ExtractTranslation())
                 relpose_quat = Gf.Quatd(relative_xform.ExtractRotationQuat())
