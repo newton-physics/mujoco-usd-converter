@@ -3,9 +3,11 @@
 import math
 import pathlib
 
+import mujoco
+import numpy as np
 import usd_validation_nvidia
 import usdex.test
-from pxr import Gf, Sdf, Tf, Usd, UsdPhysics
+from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics
 
 import mujoco_usd_converter
 from tests.util.ConverterTestCase import ConverterTestCase
@@ -236,6 +238,52 @@ class TestEqualities(ConverterTestCase):
         self.assertRotationsAlmostEqual(joint_weld_sites_separated.GetLocalRot0Attr().Get(), Gf.Quatf.GetIdentity())
         self.assertRotationsAlmostEqual(joint_weld_sites_separated.GetLocalRot1Attr().Get(), Gf.Quatf.GetIdentity())
         self.assertTrue(joint_weld_sites_separated.GetJointEnabledAttr().Get())
+
+    def test_body_weld_implicit_relative_pose_of_rotated_bodies(self):
+        for first, second in (("a", "b"), ("b", "a"), ("a", None)):
+            with self.subTest(body1=first, body2=second):
+                body2 = f'body2="{second}"' if second else ""
+                model_path = pathlib.Path(self.tmpDir()) / "rotated_weld.xml"
+                model_path.write_text(
+                    f"""<mujoco model="rotated_weld">
+                      <option gravity="0 0 0"><flag contact="disable"/></option>
+                      <worldbody>
+                        <body name="a" pos="1 2 3" quat=".7071067811865476 0 0 .7071067811865476">
+                          <freejoint/><geom type="sphere" size=".1" mass="1"/>
+                        </body>
+                        <body name="b" pos="-2 1 4" quat=".8660254037844386 .5 0 0">
+                          <freejoint/><geom type="sphere" size=".1" mass="1"/>
+                        </body>
+                      </worldbody>
+                      <equality><weld name="w" body1="{first}" {body2} anchor=".1 -.2 .15"/></equality>
+                    </mujoco>"""
+                )
+                native = mujoco.MjModel.from_xml_path(str(model_path))
+                native_data = mujoco.MjData(native)
+                mujoco.mj_forward(native, native_data)
+                np.testing.assert_allclose(native_data.efc_pos[:6], 0, atol=1e-12)
+
+                asset = mujoco_usd_converter.Converter().convert(model_path, self.tmpDir(f"converted_{first}_{second}"))
+                stage = Usd.Stage.Open(asset.path)
+                self.assertIsValidUsd(stage)
+                joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath("/rotated_weld/Physics/w"))
+                cache = UsdGeom.XformCache()
+                frames = []
+                for target, position, rotation in (
+                    (joint.GetBody0Rel(), joint.GetLocalPos0Attr(), joint.GetLocalRot0Attr()),
+                    (joint.GetBody1Rel(), joint.GetLocalPos1Attr(), joint.GetLocalRot1Attr()),
+                ):
+                    paths = target.GetTargets()
+                    self.assertEqual(len(paths), 1)
+                    prim = stage.GetPrimAtPath(paths[0])
+                    local = Gf.Matrix4d(Gf.Rotation(Gf.Quatd(rotation.Get())), Gf.Vec3d(position.Get()))
+                    frames.append(local * cache.GetLocalToWorldTransform(prim))
+
+                native_body2 = int(native.eq_obj2id[0])
+                expected = native_data.xpos[native_body2] + native_data.xmat[native_body2].reshape(3, 3) @ native.eq_data[0, :3]
+                for frame in frames:
+                    np.testing.assert_allclose(frame.ExtractTranslation(), expected, atol=1e-6, rtol=0)
+                self.assertRotationsAlmostEqual(Gf.Quatf(frames[0].ExtractRotationQuat()), Gf.Quatf(frames[1].ExtractRotationQuat()))
 
     def test_weld_with_nested_bodies(self):
         # Verify that weld equalities with nested bodies are converted correctly

@@ -1,5 +1,9 @@
 # Unreleased
 
+## Fixes
+
+- Fixed implicit body-based weld poses for rotated bodies, so the initial joint frames agree with MuJoCo
+
 ## Dependencies
 
 - Updated to `tinyobjloader>=2.0.1,<3`, its first stable 2.0 release
