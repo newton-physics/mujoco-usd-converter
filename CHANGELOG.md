@@ -2,7 +2,7 @@
 
 ## Dependencies
 
-- Updated to `tinyobjloader>=2.0.1`, its first stable 2.0 release
+- Updated to `tinyobjloader>=2.0.1,<3`, its first stable 2.0 release
   - Installing on Python 3.13 no longer builds `tinyobjloader` from source, which required a C++ compiler
   - OBJ meshes load faster and with less memory; the converted USD is unchanged
 
