@@ -1,0 +1,15 @@
+<mujoco model="discardvisual_inline_meshes">
+    <compiler discardvisual="true"/>
+    <asset>
+        <mesh name="visual" vertex="0 0 0  1 0 0  0 1 0  0 0 1"/>
+        <mesh name="collision" vertex="0 0 0  2 0 0  0 2 0  0 0 2"/>
+    </asset>
+    <worldbody>
+        <body name="payload">
+            <freejoint/>
+            <geom name="visualGeom" type="mesh" mesh="visual" pos="3 0 0"
+                  contype="0" conaffinity="0" group="2" mass="2"/>
+            <geom name="collisionGeom" type="mesh" mesh="collision" mass="1"/>
+        </body>
+    </worldbody>
+</mujoco>

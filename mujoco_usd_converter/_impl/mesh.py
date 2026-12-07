@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 The Newton Developers
 # SPDX-License-Identifier: Apache-2.0
 import pathlib
+from dataclasses import replace
 
 import mujoco
 import numpy as np
@@ -19,19 +20,26 @@ def convert_meshes(data: ConversionData):
     if not len(data.spec.meshes):
         return
 
+    # discardvisual removes visual-only meshes from the compiled model, so read them from
+    # a separate compile. The physics model still honors discardvisual and compiles on demand.
+    if data.spec.compiler.discardvisual and any(not mesh.file for mesh in data.spec.meshes):
+        visual_spec = data.spec.copy()
+        visual_spec.compiler.discardvisual = False
+        data = replace(data, model=visual_spec.compile())
+
     data.libraries[Tokens.Geometry] = usdex.core.addAssetLibrary(data.content[Tokens.Contents], Tokens.Geometry, format="usdc")
     data.references[Tokens.Geometry] = {}
 
     geo_scope = data.libraries[Tokens.Geometry].GetDefaultPrim()
     source_names = [get_mesh_name(x) for x in data.spec.meshes]
     safe_names = data.name_cache.getPrimNames(geo_scope, source_names)
-    for mesh_index, (mesh, source_name, safe_name) in enumerate(zip(data.spec.meshes, source_names, safe_names)):
+    for mesh, source_name, safe_name in zip(data.spec.meshes, source_names, safe_names):
         mesh_prim: Usd.Prim = usdex.core.defineXform(geo_scope, safe_name).GetPrim()
         data.references[Tokens.Geometry][source_name] = mesh_prim
         # FUTURE: specialize from class
         if source_name != safe_name:
             usdex.core.setDisplayName(mesh_prim, source_name)
-        convert_mesh(mesh_prim, mesh, data, mesh_index)
+        convert_mesh(mesh_prim, mesh, data)
 
     usdex.core.saveStage(data.libraries[Tokens.Geometry], comment=f"Mesh Library for {data.spec.modelname}. {data.comment}")
 
@@ -45,9 +53,9 @@ def get_mesh_name(mesh: mujoco.MjsMesh) -> str:
         return f"Mesh_{mesh.id}"
 
 
-def convert_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData, mesh_index: int):
+def convert_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData):
     if not mesh.file:
-        convert_inline_mesh(prim, mesh, data, mesh_index)
+        convert_inline_mesh(prim, mesh, data)
         return
 
     mesh_file = pathlib.Path(data.spec.modelfiledir) / pathlib.Path(mesh.compiler.meshdir) / pathlib.Path(mesh.file)
@@ -66,12 +74,11 @@ def convert_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData, mes
     set_mesh_transform(mesh_prim, mesh)
 
 
-def convert_inline_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData, mesh_index: int) -> UsdGeom.Mesh:
+def convert_inline_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData) -> UsdGeom.Mesh:
     model = data.get_model()
-    mesh_id = model.mesh(mesh.name).id if mesh.name else mesh_index
+    mesh_id = model.mesh(mesh.name).id
     vertex_start = model.mesh_vertadr[mesh_id]
     face_start = model.mesh_faceadr[mesh_id]
-    normal_start = model.mesh_normaladr[mesh_id]
     faces = slice(face_start, face_start + model.mesh_facenum[mesh_id])
 
     # Compiled vertices and normals are in the mesh's principal-inertia frame. Restore the
@@ -79,20 +86,26 @@ def convert_inline_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionDa
     rotation = np.empty(9)
     mujoco.mju_quat2Mat(rotation, model.mesh_quat[mesh_id])
     rotation = rotation.reshape(3, 3)
-    vertices = model.mesh_vert[vertex_start : vertex_start + model.mesh_vertnum[mesh_id]]
+    used_vertices, face_vertex_indices = np.unique(model.mesh_face[faces].reshape(-1), return_inverse=True)
+    vertices = model.mesh_vert[vertex_start : vertex_start + model.mesh_vertnum[mesh_id]][used_vertices]
     points = vertices @ rotation.T + model.mesh_pos[mesh_id]
-    normal_values = model.mesh_normal[normal_start : normal_start + model.mesh_normalnum[mesh_id]] @ rotation.T
-    normals = usdex.core.Vec3fPrimvarData(
-        UsdGeom.Tokens.faceVarying,
-        Vt.Vec3fArray.FromNumpy(normal_values.astype(np.float32)),
-        Vt.IntArray.FromNumpy(model.mesh_facenormal[faces].reshape(-1)),
-    )
-    normals.index()
+
+    normals = None
+    if len(mesh.usernormal):
+        normal_start = model.mesh_normaladr[mesh_id]
+        normal_values = model.mesh_normal[normal_start : normal_start + model.mesh_normalnum[mesh_id]] @ rotation.T
+        normals = usdex.core.Vec3fPrimvarData(
+            UsdGeom.Tokens.faceVarying,
+            Vt.Vec3fArray.FromNumpy(normal_values.astype(np.float32)),
+            Vt.IntArray.FromNumpy(model.mesh_facenormal[faces].reshape(-1)),
+        )
+        normals.index()
 
     uvs = None
     texcoord_start = model.mesh_texcoordadr[mesh_id]
     if texcoord_start >= 0:
-        texcoords = model.mesh_texcoord[texcoord_start : texcoord_start + model.mesh_texcoordnum[mesh_id]]
+        texcoords = model.mesh_texcoord[texcoord_start : texcoord_start + model.mesh_texcoordnum[mesh_id]].copy()
+        texcoords[:, 1] = 1 - texcoords[:, 1]
         uvs = usdex.core.Vec2fPrimvarData(
             UsdGeom.Tokens.faceVarying,
             Vt.Vec2fArray.FromNumpy(texcoords),
@@ -103,7 +116,7 @@ def convert_inline_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionDa
     usd_mesh = usdex.core.definePolyMesh(
         prim,
         Vt.IntArray([3] * model.mesh_facenum[mesh_id]),
-        Vt.IntArray.FromNumpy(model.mesh_face[faces].reshape(-1)),
+        Vt.IntArray.FromNumpy(face_vertex_indices.astype(np.int32)),
         Vt.Vec3fArray.FromNumpy(points.astype(np.float32)),
         normals,
         uvs,

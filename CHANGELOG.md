@@ -1,8 +1,8 @@
 # Unreleased
 
-## Fixes
+## Features
 
-- Fixed conversion failing for inline MJCF meshes defined by vertices instead of a mesh file
+- Added conversion of inline and builtin MJCF meshes
   - The converted geometry includes MuJoCo's generated convex-hull faces when no faces are provided
 - Fixed implicit body-based weld poses for rotated bodies, so the initial joint frames agree with MuJoCo
 - Fixed `equality/connect` and `equality/weld` joints disabling collisions between their bodies in USD
