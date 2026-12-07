@@ -3,7 +3,8 @@
 ## Fixes
 
 - Fixed implicit body-based weld poses for rotated bodies, so the initial joint frames agree with MuJoCo
-- Fixed contacts being suppressed between bodies connected by `equality/connect` or `equality/weld`
+- Fixed `equality/connect` and `equality/weld` joints disabling collisions between their bodies in USD
+  - `physics:collisionEnabled` is now authored `true` on those joints
   - Explicit contact exclusions and other collision filters still apply
 
 ## Dependencies

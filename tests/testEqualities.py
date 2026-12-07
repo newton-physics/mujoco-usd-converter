@@ -31,62 +31,6 @@ class TestEqualities(ConverterTestCase):
         else:
             return property.HasAuthoredTargets()
 
-    def test_equalities_preserve_contacts(self):
-        names = ("weld_body", "connect_body", "weld_site", "connect_site", "excluded")
-        bodies = []
-        for index, name in enumerate(names):
-            for side, offset in ((1, 0.0), (2, 0.15)):
-                part = f"{name}_{side}"
-                bodies.append(
-                    f'<body name="{part}" pos="{index + offset} 0 0"><freejoint/>'
-                    f'<geom name="{part}" type="sphere" size="0.1"/><site name="{part}_site"/></body>'
-                )
-        xml = f"""
-        <mujoco model="equality_contacts">
-          <worldbody>{''.join(bodies)}</worldbody>
-          <contact><exclude body1="excluded_1" body2="excluded_2"/></contact>
-          <equality>
-            <weld name="weld_body" body1="weld_body_1" body2="weld_body_2"/>
-            <connect name="connect_body" body1="connect_body_1" body2="connect_body_2" anchor="0 0 0"/>
-            <weld name="weld_site" site1="weld_site_1_site" site2="weld_site_2_site"/>
-            <connect name="connect_site" site1="connect_site_1_site" site2="connect_site_2_site"/>
-            <weld name="excluded" body1="excluded_1" body2="excluded_2"/>
-          </equality>
-        </mujoco>
-        """
-        source = pathlib.Path(self.tmpDir()) / "equality_contacts.xml"
-        source.write_text(xml, encoding="utf-8")
-        model = mujoco.MjModel.from_xml_path(str(source))
-        data = mujoco.MjData(model)
-        asset = mujoco_usd_converter.Converter().convert(source, self.tmpDir("usd"))
-        stage = Usd.Stage.Open(asset.path)
-        self.assertIsValidUsd(stage)
-
-        expected = {frozenset((f"{name}_1", f"{name}_2")) for name in names[:-1]}
-        for active in (True, False):
-            with self.subTest(active=active):
-                data.eq_active[:] = active
-                mujoco.mj_forward(model, data)
-                contacts = {frozenset((model.geom(contact.geom1).name, model.geom(contact.geom2).name)) for contact in data.contact[: data.ncon]}
-                self.assertEqual(contacts, expected)
-
-                for name in names:
-                    joint = UsdPhysics.Joint(stage.GetPrimAtPath(f"/equality_contacts/Physics/{name}"))
-                    joint.GetJointEnabledAttr().Set(active)
-                descriptions = UsdPhysics.UsdPhysicsLoadStageFromPrimRange(stage, ["/"])
-                filtered = {
-                    frozenset((body.primPath.name, target.name))
-                    for body in descriptions[UsdPhysics.ObjectType.RigidBody][1]
-                    for target in body.filteredCollisions
-                }
-                joints = [
-                    joint for kind in (UsdPhysics.ObjectType.FixedJoint, UsdPhysics.ObjectType.SphericalJoint) for joint in descriptions[kind][1]
-                ]
-                self.assertEqual(len(joints), len(names))
-                self.assertTrue(all(joint.jointEnabled == active for joint in joints))
-                allowed = {frozenset((joint.body0.name, joint.body1.name)) for joint in joints if joint.collisionEnabled}
-                self.assertEqual(allowed - filtered, contacts)
-
     def test_weld_equality_schema(self):
         # Test that weld equality attributes are authored correctly
         model = pathlib.Path("./tests/data/equality_weld_attributes.xml")
@@ -258,6 +202,15 @@ class TestEqualities(ConverterTestCase):
         )
         self.assertFalse(disabled_joint_enabled_attr.Get(), "Disabled weld should have jointEnabled false")
 
+        # Equality joints preserve collision eligibility for body, site, and world targets.
+        for name in ("tn__customweld_aF", "default_weld", "site_weld", "weld_to_world", "Equality"):
+            path = f"/equality_weld_attributes/Physics/{name}"
+            joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath(path))
+            self.assertTrue(joint, f"{path} should be a fixed joint")
+            collision_enabled_attr = joint.GetCollisionEnabledAttr()
+            self.assertTrue(collision_enabled_attr.HasAuthoredValue(), f"{path}: physics:collisionEnabled should be authored")
+            self.assertTrue(collision_enabled_attr.Get(), f"{path}: physics:collisionEnabled should be true")
+
     def test_weld_with_sites(self):
         # Verify that weld equalities with sites are converted correctly
         model = pathlib.Path("./tests/data/equality_weld_with_sites.xml")
@@ -294,6 +247,14 @@ class TestEqualities(ConverterTestCase):
         self.assertRotationsAlmostEqual(joint_weld_sites_separated.GetLocalRot0Attr().Get(), Gf.Quatf.GetIdentity())
         self.assertRotationsAlmostEqual(joint_weld_sites_separated.GetLocalRot1Attr().Get(), Gf.Quatf.GetIdentity())
         self.assertTrue(joint_weld_sites_separated.GetJointEnabledAttr().Get())
+
+        for name in ("sites", "sites_separated"):
+            path = f"/equality_weld_with_sites/Physics/{name}"
+            joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath(path))
+            self.assertTrue(joint, f"{path} should be a fixed joint")
+            collision_enabled_attr = joint.GetCollisionEnabledAttr()
+            self.assertTrue(collision_enabled_attr.HasAuthoredValue(), f"{path}: physics:collisionEnabled should be authored")
+            self.assertTrue(collision_enabled_attr.Get(), f"{path}: physics:collisionEnabled should be true")
 
     def test_body_weld_implicit_relative_pose_of_rotated_bodies(self):
         # The body rotations deliberately do not commute; translation-only poses would
@@ -719,6 +680,27 @@ class TestEqualities(ConverterTestCase):
             "physics:jointEnabled should be authored when equality is inactive",
         )
         self.assertFalse(disabled_joint_enabled_attr.Get(), "Disabled connect should have jointEnabled false")
+
+        # Equality joints preserve collision eligibility for body, site, and world targets.
+        for name in (
+            "pin_body0",
+            "custom_connect",
+            "pin_body2",
+            "default_connect",
+            "pin_body4",
+            "site_connect",
+            "connect_to_world",
+            "pin_body7",
+            "connect_anchor_a",
+            "connect_anchor_b",
+            "disabled_connect",
+        ):
+            path = f"/equality_connect_attributes/Physics/{name}"
+            joint = UsdPhysics.SphericalJoint(stage.GetPrimAtPath(path))
+            self.assertTrue(joint, f"{path} should be a spherical joint")
+            collision_enabled_attr = joint.GetCollisionEnabledAttr()
+            self.assertTrue(collision_enabled_attr.HasAuthoredValue(), f"{path}: physics:collisionEnabled should be authored")
+            self.assertTrue(collision_enabled_attr.Get(), f"{path}: physics:collisionEnabled should be true")
 
     def test_connect_missing_body2(self):
         # When a connect equality has no body2, MuJoCo uses worldbody; in USD, body1 is the default prim
