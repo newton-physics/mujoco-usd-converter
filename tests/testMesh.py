@@ -108,25 +108,9 @@ class TestMesh(ConverterTestCase):
         self.assertTrue(plane_prim)
 
     def test_unreadable_obj(self):
-        # MuJoCo only reads mesh files when compiling, so an OBJ path that exists but cannot be read reaches the OBJ loader
-        model_dir = pathlib.Path(self.tmpDir())
-        (model_dir / "unreadable.obj").mkdir()
-        model_path = model_dir / "unreadable_obj.xml"
-        model_path.write_text(
-            """<mujoco model="unreadable_obj">
-    <asset>
-        <mesh name="Unreadable" file="unreadable.obj"/>
-    </asset>
-    <worldbody>
-        <body name="body">
-            <geom type="mesh" mesh="Unreadable"/>
-        </body>
-    </worldbody>
-</mujoco>
-"""
-        )
+        model_path = pathlib.Path("./tests/data/unreadable_obj.xml")
         with (
-            self.assertRaisesRegex(Tf.ErrorException, r'Invalid input_path: ".*unreadable\.obj" could not be parsed\.'),
+            self.assertRaisesRegex(Tf.ErrorException, r'Invalid input_path: ".*assets" could not be parsed\.'),
             usdex.test.ScopedDiagnosticChecker(self, [], level=usdex.core.DiagnosticsLevel.eWarning),
         ):
-            mujoco_usd_converter.Converter().convert(model_path, model_dir / "usd")
+            mujoco_usd_converter.Converter().convert(model_path, self.tmpDir())
