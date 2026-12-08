@@ -1,0 +1,12 @@
+<mujoco model="unreadable_obj">
+    <asset>
+        <!-- An existing path that cannot be read as an OBJ file -->
+        <mesh name="Unreadable" file="assets" content_type="model/obj"/>
+    </asset>
+
+    <worldbody>
+        <body name="body">
+            <geom type="mesh" mesh="Unreadable"/>
+        </body>
+    </worldbody>
+</mujoco>

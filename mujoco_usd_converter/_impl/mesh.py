@@ -129,36 +129,33 @@ def convert_stl(prim: Usd.Prim, input_path: pathlib.Path) -> UsdGeom.Mesh:
 
 
 def convert_obj(prim: Usd.Prim, input_path: pathlib.Path) -> UsdGeom.Mesh:
-    reader = tinyobjloader.ObjReader()
-    config = tinyobjloader.ObjReaderConfig()
-    config.triangulate = False  # Preserve quads and n-gons
-    if not reader.ParseFromFile(str(input_path), config):
-        Tf.RaiseRuntimeError(f'Invalid input_path: "{input_path}" could not be parsed. {reader.Error()}')
+    try:
+        scene = tinyobjloader.load(input_path, triangulate=False)
+    except tinyobjloader.LoadError as e:
+        Tf.RaiseRuntimeError(f'Invalid input_path: "{input_path}" could not be parsed. {e}')
 
-    shapes = reader.GetShapes()
+    shapes = scene.shapes
     if len(shapes) == 0:
         Tf.RaiseRuntimeError(f'Invalid input_path: "{input_path}" contains no meshes')
     elif len(shapes) > 1:
         Tf.Warn(f'"{input_path.name}" contains multiple meshes, only the first one will be converted')
 
-    attrib = reader.GetAttrib()
+    attrib = scene.attrib
     obj_mesh = shapes[0].mesh
 
-    face_vertex_counts = Vt.IntArray(obj_mesh.num_face_vertices)
-    vertex_indices_in_shape = np.array(obj_mesh.vertex_indices(), dtype=np.int32)
+    face_vertex_counts = Vt.IntArray.FromNumpy(np.asarray(obj_mesh.num_face_vertices, dtype=np.int32))
+    vertex_indices_in_shape = np.asarray(obj_mesh.vertex_indices, dtype=np.int32)
     unique_vertex_indices = np.unique(vertex_indices_in_shape)
     face_vertex_indices = Vt.IntArray.FromNumpy(np.searchsorted(unique_vertex_indices, vertex_indices_in_shape))
 
-    vertices_array = np.array(attrib.vertices, dtype=np.float32).reshape(-1, 3)
-    points = Vt.Vec3fArray.FromNumpy(vertices_array[unique_vertex_indices])
+    points = Vt.Vec3fArray.FromNumpy(attrib.vertices[unique_vertex_indices])
 
     normals = None
     if len(attrib.normals) > 0:
-        normal_indices_in_shape = np.array(obj_mesh.normal_indices(), dtype=np.int32)
+        normal_indices_in_shape = np.asarray(obj_mesh.normal_indices, dtype=np.int32)
         unique_normal_indices = np.unique(normal_indices_in_shape)
 
-        normals_array = np.array(attrib.normals, dtype=np.float32).reshape(-1, 3)
-        normals_data = normals_array[unique_normal_indices]
+        normals_data = attrib.normals[unique_normal_indices]
 
         remapped_normal_indices = np.searchsorted(unique_normal_indices, normal_indices_in_shape)
         normals = usdex.core.Vec3fPrimvarData(
@@ -170,11 +167,10 @@ def convert_obj(prim: Usd.Prim, input_path: pathlib.Path) -> UsdGeom.Mesh:
 
     uvs = None
     if len(attrib.texcoords) > 0:
-        texcoord_indices_in_shape = np.array(obj_mesh.texcoord_indices(), dtype=np.int32)
+        texcoord_indices_in_shape = np.asarray(obj_mesh.texcoord_indices, dtype=np.int32)
         unique_texcoord_indices = np.unique(texcoord_indices_in_shape)
 
-        texcoords_array = np.array(attrib.texcoords, dtype=np.float32).reshape(-1, 2)
-        uv_data = texcoords_array[unique_texcoord_indices]
+        uv_data = attrib.texcoords[unique_texcoord_indices]
 
         remapped_texcoord_indices = np.searchsorted(unique_texcoord_indices, texcoord_indices_in_shape)
         uvs = usdex.core.Vec2fPrimvarData(

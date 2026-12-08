@@ -3,7 +3,9 @@
 
 import pathlib
 
-from pxr import Sdf, Usd, UsdGeom, UsdShade
+import usdex.core
+import usdex.test
+from pxr import Sdf, Tf, Usd, UsdGeom, UsdShade
 
 import mujoco_usd_converter
 from tests.util.ConverterTestCase import ConverterTestCase
@@ -104,3 +106,11 @@ class TestMesh(ConverterTestCase):
         # Test for the plane (from the scene)
         plane_prim: Usd.Prim = stage.GetPrimAtPath(f"/{model_name}/Geometry/Plane")
         self.assertTrue(plane_prim)
+
+    def test_unreadable_obj(self):
+        model_path = pathlib.Path("./tests/data/unreadable_obj.xml")
+        with (
+            self.assertRaisesRegex(Tf.ErrorException, r'Invalid input_path: ".*assets" could not be parsed\.'),
+            usdex.test.ScopedDiagnosticChecker(self, [], level=usdex.core.DiagnosticsLevel.eWarning),
+        ):
+            mujoco_usd_converter.Converter().convert(model_path, self.tmpDir())
