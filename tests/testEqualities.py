@@ -202,6 +202,15 @@ class TestEqualities(ConverterTestCase):
         )
         self.assertFalse(disabled_joint_enabled_attr.Get(), "Disabled weld should have jointEnabled false")
 
+        # Equality joints preserve collision eligibility for body, site, and world targets.
+        for name in ("tn__customweld_aF", "default_weld", "site_weld", "weld_to_world", "Equality"):
+            path = f"/equality_weld_attributes/Physics/{name}"
+            joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath(path))
+            self.assertTrue(joint, f"{path} should be a fixed joint")
+            collision_enabled_attr = joint.GetCollisionEnabledAttr()
+            self.assertTrue(collision_enabled_attr.HasAuthoredValue(), f"{path}: physics:collisionEnabled should be authored")
+            self.assertTrue(collision_enabled_attr.Get(), f"{path}: physics:collisionEnabled should be true")
+
     def test_weld_with_sites(self):
         # Verify that weld equalities with sites are converted correctly
         model = pathlib.Path("./tests/data/equality_weld_with_sites.xml")
@@ -238,6 +247,14 @@ class TestEqualities(ConverterTestCase):
         self.assertRotationsAlmostEqual(joint_weld_sites_separated.GetLocalRot0Attr().Get(), Gf.Quatf.GetIdentity())
         self.assertRotationsAlmostEqual(joint_weld_sites_separated.GetLocalRot1Attr().Get(), Gf.Quatf.GetIdentity())
         self.assertTrue(joint_weld_sites_separated.GetJointEnabledAttr().Get())
+
+        for name in ("sites", "sites_separated"):
+            path = f"/equality_weld_with_sites/Physics/{name}"
+            joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath(path))
+            self.assertTrue(joint, f"{path} should be a fixed joint")
+            collision_enabled_attr = joint.GetCollisionEnabledAttr()
+            self.assertTrue(collision_enabled_attr.HasAuthoredValue(), f"{path}: physics:collisionEnabled should be authored")
+            self.assertTrue(collision_enabled_attr.Get(), f"{path}: physics:collisionEnabled should be true")
 
     def test_body_weld_implicit_relative_pose_of_rotated_bodies(self):
         # The body rotations deliberately do not commute; translation-only poses would
@@ -663,6 +680,27 @@ class TestEqualities(ConverterTestCase):
             "physics:jointEnabled should be authored when equality is inactive",
         )
         self.assertFalse(disabled_joint_enabled_attr.Get(), "Disabled connect should have jointEnabled false")
+
+        # Equality joints preserve collision eligibility for body, site, and world targets.
+        for name in (
+            "pin_body0",
+            "custom_connect",
+            "pin_body2",
+            "default_connect",
+            "pin_body4",
+            "site_connect",
+            "connect_to_world",
+            "pin_body7",
+            "connect_anchor_a",
+            "connect_anchor_b",
+            "disabled_connect",
+        ):
+            path = f"/equality_connect_attributes/Physics/{name}"
+            joint = UsdPhysics.SphericalJoint(stage.GetPrimAtPath(path))
+            self.assertTrue(joint, f"{path} should be a spherical joint")
+            collision_enabled_attr = joint.GetCollisionEnabledAttr()
+            self.assertTrue(collision_enabled_attr.HasAuthoredValue(), f"{path}: physics:collisionEnabled should be authored")
+            self.assertTrue(collision_enabled_attr.Get(), f"{path}: physics:collisionEnabled should be true")
 
     def test_connect_missing_body2(self):
         # When a connect equality has no body2, MuJoCo uses worldbody; in USD, body1 is the default prim

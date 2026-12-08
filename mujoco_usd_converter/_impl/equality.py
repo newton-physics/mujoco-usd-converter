@@ -124,6 +124,8 @@ def convert_equality(
             joint_prim.GetLocalPos1Attr().Set(Gf.Vec3f(0, 0, 0))
             joint_prim.GetLocalRot1Attr().Set(Gf.Quatf.GetIdentity())
 
+        # MuJoCo equality constraints do not suppress collisions between their bodies.
+        joint_prim.GetCollisionEnabledAttr().Set(True)
         joint_prim.GetExcludeFromArticulationAttr().Set(True)
         set_schema_attribute(equality_prim, "physics:jointEnabled", equality.active)
 
@@ -150,6 +152,8 @@ def convert_equality(
             joint_prim.GetLocalRot0Attr().Set(Gf.Quatf.GetIdentity())
             joint_prim.GetLocalRot1Attr().Set(Gf.Quatf.GetIdentity())
 
+        # MuJoCo equality constraints do not suppress collisions between their bodies.
+        joint_prim.GetCollisionEnabledAttr().Set(True)
         joint_prim.GetExcludeFromArticulationAttr().Set(True)
         set_schema_attribute(equality_prim, "physics:jointEnabled", equality.active)
 
