@@ -130,7 +130,7 @@ def convert_stl(prim: Usd.Prim, input_path: pathlib.Path) -> UsdGeom.Mesh:
 
 def convert_obj(prim: Usd.Prim, input_path: pathlib.Path) -> UsdGeom.Mesh:
     try:
-        scene = tinyobjloader.load(input_path, triangulate=False)  # Preserve quads and n-gons
+        scene = tinyobjloader.load(input_path, triangulate=False)
     except tinyobjloader.LoadError as e:
         Tf.RaiseRuntimeError(f'Invalid input_path: "{input_path}" could not be parsed. {e}')
 
