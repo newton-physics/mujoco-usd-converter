@@ -2,6 +2,8 @@
 
 ## Fixes
 
+- Reused physics materials for geoms with identical high-stiffness contact parameters
+  - Models with many distinct physics materials also convert faster; the authored material values are unchanged
 - Fixed implicit body-based weld poses for rotated bodies, so the initial joint frames agree with MuJoCo
 - Fixed `equality/connect` and `equality/weld` joints disabling collisions between their bodies in USD
   - `physics:collisionEnabled` is now authored `true` on those joints

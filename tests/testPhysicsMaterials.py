@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import math
 import pathlib
+import struct
 
 from pxr import Sdf, Usd, UsdPhysics, UsdShade
 
@@ -142,3 +143,110 @@ class TestPhysicsMaterials(ConverterTestCase):
         materials_stage: Usd.Stage = Usd.Stage.Open(materials_layer_path.as_posix())
         visual_materials_scope = materials_stage.GetPrimAtPath("/physics_materials/Materials")
         self.assertEqual(len(visual_materials_scope.GetChildren()), 2)
+
+    def test_material_matching_uses_authored_values_and_first_match(self):
+        # Each group creates two materials that are more than 1e-6 apart, then
+        # requests a value within tolerance of both. The first one must win.
+        geoms = []
+        for axis in range(5):
+            base = [(axis + 1) / 8, 0.125, 0.0625, 4.0, 2.0]
+            for name, offset in (("first", 0.0), ("second", 1.5e-6), ("middle", 0.75e-6), ("second_again", 1.5e-6)):
+                values = base.copy()
+                values[axis] += offset
+                friction = " ".join(f"{value:.17g}" for value in values[:3])
+                solref = f"-{values[3]:.17g} -{values[4]:.17g}"
+                geoms.append(f'<geom name="axis_{axis}_{name}" type="sphere" size="0.01" friction="{friction}" solref="{solref}"/>')
+
+        # Zero is exactly represented in USD, making equality at the threshold unambiguous.
+        for name, sliding in (("zero", 0.0), ("inside", math.nextafter(1e-6, 0.0)), ("edge", 1e-6)):
+            geoms.append(f'<geom name="{name}" type="sphere" size="0.01" friction="{sliding:.17g} 0.25 0.0625" solref="-8 -2"/>')
+
+        # The first source coefficient rounds to 0.5 in USD. The second is
+        # within 1e-6 of the source, but not within 1e-6 of the authored value.
+        for name, sliding in (("rounded", 0.50000002), ("beyond_rounded", 0.50000101)):
+            geoms.append(f'<geom name="{name}" type="sphere" size="0.01" friction="{sliding:.17g} 0.25 0.0625" solref="-9 -2"/>')
+
+        model = pathlib.Path(self.tmpDir()) / "matching.xml"
+        model.write_text('<mujoco model="matching"><worldbody>' + "".join(geoms) + "</worldbody></mujoco>")
+        asset = mujoco_usd_converter.Converter().convert(model, pathlib.Path(self.tmpDir()) / "matching")
+        stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+
+        def binding(name):
+            prim = stage.GetPrimAtPath(f"/matching/Geometry/{name}")
+            return UsdShade.MaterialBindingAPI(prim).GetDirectBinding(materialPurpose="physics").GetMaterialPath()
+
+        for axis in range(5):
+            with self.subTest(axis=axis):
+                first = binding(f"axis_{axis}_first")
+                second = binding(f"axis_{axis}_second")
+                self.assertNotEqual(first, second)
+                self.assertEqual(binding(f"axis_{axis}_middle"), first)
+                self.assertEqual(binding(f"axis_{axis}_second_again"), second)
+
+        self.assertEqual(binding("inside"), binding("zero"))
+        self.assertNotEqual(binding("edge"), binding("zero"))
+        self.assertNotEqual(binding("rounded"), binding("beyond_rounded"))
+        self.assertEqual(stage.GetPrimAtPath(binding("rounded")).GetAttribute("physics:dynamicFriction").Get(), 0.5)
+
+    def test_high_stiffness_materials_reuse_identical_source_values(self):
+        stiffnesses = [100003.003 + i * 10 for i in range(20)]
+        geoms = [
+            f'<geom name="g_{i}_{duplicate}" type="sphere" size="0.01" solref="-{stiffness:.12f} -50" friction="0.5 0.125 0.0625"/>'
+            for i, stiffness in enumerate(stiffnesses)
+            for duplicate in range(2)
+        ]
+        # A different source value close to the first is still distinct when
+        # neither value is within tolerance of its float32 USD representation.
+        geoms.append('<geom name="near" type="sphere" size="0.01" solref="-100003.0030005 -50" friction="0.5 0.125 0.0625"/>')
+        geoms.append('<geom name="near_again" type="sphere" size="0.01" solref="-100003.0030005 -50" friction="0.5 0.125 0.0625"/>')
+        model = pathlib.Path(self.tmpDir()) / "stiff.xml"
+        model.write_text('<mujoco model="stiff"><worldbody>' + "".join(geoms) + "</worldbody></mujoco>")
+        asset = mujoco_usd_converter.Converter().convert(model, pathlib.Path(self.tmpDir()) / "stiff")
+        stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+
+        def binding(name):
+            prim = stage.GetPrimAtPath(f"/stiff/Geometry/{name}")
+            return UsdShade.MaterialBindingAPI(prim).GetDirectBinding(materialPurpose="physics").GetMaterialPath()
+
+        paths = []
+        for i, stiffness in enumerate(stiffnesses):
+            path = binding(f"g_{i}_0")
+            self.assertEqual(path, binding(f"g_{i}_1"))
+            material = stage.GetPrimAtPath(path)
+            expected = struct.unpack("f", struct.pack("f", stiffness))[0]
+            self.assertEqual(material.GetAttribute("newton:contactStiffness").Get(), expected)
+            self.assertEqual(material.GetAttribute("newton:contactDamping").Get(), 50.0)
+            paths.append(path)
+        self.assertEqual(len(set(paths)), len(stiffnesses))
+        self.assertNotEqual(binding("near"), paths[0])
+        self.assertEqual(binding("near_again"), binding("near"))
+        scope = stage.GetPrimAtPath("/stiff/Physics")
+        self.assertEqual(len([child for child in scope.GetChildren() if child.HasAPI(UsdPhysics.MaterialAPI)]), len(stiffnesses) + 1)
+
+    def test_material_index_is_owned_by_each_conversion(self):
+        converter = mujoco_usd_converter.Converter()
+        stages = []
+        for i, friction in enumerate((0.5, 0.75)):
+            model = pathlib.Path(self.tmpDir()) / f"stage_{i}.xml"
+            geoms = [("shared", 0.25), ("different", friction)]
+            if i:
+                geoms.reverse()
+            model.write_text(
+                '<mujoco model="same_name"><worldbody>'
+                + "".join(f'<geom name="{name}" type="sphere" size="0.01" friction="{value} 0.125 0.0625"/>' for name, value in geoms)
+                + "</worldbody></mujoco>"
+            )
+            asset = converter.convert(model, pathlib.Path(self.tmpDir()) / f"stage_{i}")
+            stages.append(Usd.Stage.Open(asset.path))
+
+        for stage, friction in zip(stages, (0.5, 0.75)):
+            self.assertIsValidUsd(stage)
+            for name, expected in (("shared", 0.25), ("different", friction)):
+                prim = stage.GetPrimAtPath(f"/same_name/Geometry/{name}")
+                path = UsdShade.MaterialBindingAPI(prim).GetDirectBinding(materialPurpose="physics").GetMaterialPath()
+                material = stage.GetPrimAtPath(path)
+                self.assertTrue(material.IsValid())
+                self.assertEqual(material.GetAttribute("physics:dynamicFriction").Get(), expected)
+                self.assertEqual(material.GetAttribute("physics:staticFriction").Get(), expected)

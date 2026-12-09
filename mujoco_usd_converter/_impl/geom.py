@@ -1,5 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 The Newton Developers
 # SPDX-License-Identifier: Apache-2.0
+import math
+from itertools import product
+
 import mujoco
 import numpy as np
 import usdex.core
@@ -359,6 +362,63 @@ def apply_physics(geom_prim: Usd.Prim, geom: mujoco.MjsGeom, data: ConversionDat
     # FUTURE: collision filtering
 
 
+_MATERIAL_TOLERANCE = 1e-6
+_MATERIAL_BUCKET_SIZE = 4 * _MATERIAL_TOLERANCE
+
+
+def _material_bucket(value: float) -> int | float:
+    # At this magnitude adjacent floats are already more than the tolerance apart.
+    if not math.isfinite(value) or abs(value) >= 1e10:
+        return value
+    return math.floor(value / _MATERIAL_BUCKET_SIZE)
+
+
+def _material_bucket_range(value: float) -> range | tuple[float]:
+    if not math.isfinite(value) or abs(value) >= 1e10:
+        return (value,)
+    return range(
+        math.floor((value - _MATERIAL_TOLERANCE) / _MATERIAL_BUCKET_SIZE),
+        math.floor((value + _MATERIAL_TOLERANCE) / _MATERIAL_BUCKET_SIZE) + 1,
+    )
+
+
+class _PhysicsMaterialIndex:
+    """Index materials in their stage's child order for tolerance-based matching."""
+
+    def __init__(self, scope: Usd.Prim):
+        self.entries: list[tuple[tuple[float, ...], UsdShade.Material]] = []
+        self.buckets: dict[tuple[int | float, ...], list[int]] = {}
+        # Only cache queries after checking earlier materials. This preserves the
+        # first match and also recognizes an identical pre-USD-rounding input.
+        self.exact: dict[tuple[float, ...], int] = {}
+        for child in scope.GetChildren():
+            if child.HasAPI(UsdPhysics.MaterialAPI):
+                self.add(UsdShade.Material(child))
+
+    def add(self, material: UsdShade.Material, source: tuple[float, ...] | None = None) -> None:
+        values = hash_physics_material(UsdPhysics.MaterialAPI(material.GetPrim()))
+        index = len(self.entries)
+        self.entries.append((values, material))
+        if not any(math.isnan(value) for value in values):
+            key = tuple(_material_bucket(value) for value in values)
+            self.buckets.setdefault(key, []).append(index)
+        if source is not None and not any(math.isnan(value) for value in source):
+            self.exact[source] = index
+
+    def find(self, values: tuple[float, ...]) -> UsdShade.Material | None:
+        if any(math.isnan(value) for value in values):
+            return None
+        if (index := self.exact.get(values)) is not None:
+            return self.entries[index][1]
+
+        first = len(self.entries)
+        for key in product(*(_material_bucket_range(value) for value in values)):
+            for index in self.buckets.get(key, ()):
+                if index < first and _material_hash_close(values, self.entries[index][0]):
+                    first = index
+        return self.entries[first][1] if first < len(self.entries) else None
+
+
 def acquire_physics_material(geom: mujoco.MjsGeom, data: ConversionData) -> UsdShade.Material:
     sliding_friction = geom.friction[0]
     torsional_friction = geom.friction[1]
@@ -366,15 +426,16 @@ def acquire_physics_material(geom: mujoco.MjsGeom, data: ConversionData) -> UsdS
     ke, kd = solref_to_stiffness_damping(geom.solref)
     material_hash = (sliding_friction, torsional_friction, rolling_friction, ke, kd)
 
-    # check for an existing physics material with the same values
     physics_scope = data.content[Tokens.Physics].GetDefaultPrim().GetChild(Tokens.Physics)
-    for child in physics_scope.GetChildren():
-        if child.HasAPI(UsdPhysics.MaterialAPI):
-            physics_material: UsdPhysics.MaterialAPI = UsdPhysics.MaterialAPI(child.GetPrim())
-            if _material_hash_close(material_hash, hash_physics_material(physics_material)):
-                return UsdShade.Material(physics_material)
+    if data.physics_material_index is None:
+        data.physics_material_index = _PhysicsMaterialIndex(physics_scope)
+    index = data.physics_material_index
+    if material := index.find(material_hash):
+        return material
 
-    return create_physics_material(physics_scope, geom, data)
+    material = create_physics_material(physics_scope, geom, data)
+    index.add(material, material_hash)
+    return material
 
 
 def create_physics_material(physics_materials: Usd.Prim, geom: mujoco.MjsGeom, data: ConversionData) -> UsdShade.Material:
@@ -412,7 +473,7 @@ def hash_physics_material(material: UsdPhysics.MaterialAPI) -> tuple[float, ...]
     return (sliding_friction, torsional_friction, rolling_friction, ke, kd)
 
 
-def _material_hash_close(a: tuple[float, ...], b: tuple[float, ...], tol: float = 1e-6) -> bool:
+def _material_hash_close(a: tuple[float, ...], b: tuple[float, ...], tol: float = _MATERIAL_TOLERANCE) -> bool:
     return len(a) == len(b) and all(x == y or abs(x - y) < tol for x, y in zip(a, b))
 
 
