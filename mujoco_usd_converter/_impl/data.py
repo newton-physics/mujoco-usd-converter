@@ -1,14 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 The Newton Developers
 # SPDX-License-Identifier: Apache-2.0
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field
 
 import mujoco
 import usdex.core
-from pxr import Sdf, Usd
-
-if TYPE_CHECKING:
-    from .geom import _PhysicsMaterialIndex
+from pxr import Sdf, Usd, UsdShade
 
 __all__ = ["ConversionData", "Tokens"]
 
@@ -41,7 +37,7 @@ class ConversionData:
     scene: bool
     openpbr: bool
     comment: str
-    physics_material_index: "_PhysicsMaterialIndex | None" = None
+    physics_materials: list[tuple[tuple[float, ...], UsdShade.Material]] = field(default_factory=list)
 
     def get_model(self) -> mujoco.MjModel:
         """Compile the spec on demand, caching the result. Raises if compilation fails.

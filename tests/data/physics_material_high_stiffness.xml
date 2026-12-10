@@ -1,0 +1,10 @@
+<mujoco model="stiff">
+    <worldbody>
+        <!-- The source stiffness and its duplicate both round to 100003.0 in USD. -->
+        <geom name="first" type="sphere" size="0.01" solref="-100003.003 -50" friction="0.5 0.125 0.0625"/>
+        <geom name="first_again" type="sphere" size="0.01" solref="-100003.003 -50" friction="0.5 0.125 0.0625"/>
+        <!-- A distinct nearby source and its duplicate round to the same authored value. -->
+        <geom name="near" type="sphere" size="0.01" solref="-100003.0030005 -50" friction="0.5 0.125 0.0625"/>
+        <geom name="near_again" type="sphere" size="0.01" solref="-100003.0030005 -50" friction="0.5 0.125 0.0625"/>
+    </worldbody>
+</mujoco>

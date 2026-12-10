@@ -1,0 +1,44 @@
+<mujoco model="matching">
+    <worldbody>
+        <!-- In each group, first and second are more than 1e-6 apart; middle matches both, so first wins. -->
+        <!-- Sliding friction -->
+        <geom name="axis_0_first" type="sphere" size="0.01" friction="0.125 0.125 0.0625" solref="-4 -2"/>
+        <geom name="axis_0_second" type="sphere" size="0.01" friction="0.1250015 0.125 0.0625" solref="-4 -2"/>
+        <geom name="axis_0_middle" type="sphere" size="0.01" friction="0.12500075 0.125 0.0625" solref="-4 -2"/>
+        <geom name="axis_0_second_again" type="sphere" size="0.01" friction="0.1250015 0.125 0.0625" solref="-4 -2"/>
+
+        <!-- Torsional friction -->
+        <geom name="axis_1_first" type="sphere" size="0.01" friction="0.25 0.125 0.0625" solref="-4 -2"/>
+        <geom name="axis_1_second" type="sphere" size="0.01" friction="0.25 0.1250015 0.0625" solref="-4 -2"/>
+        <geom name="axis_1_middle" type="sphere" size="0.01" friction="0.25 0.12500075 0.0625" solref="-4 -2"/>
+        <geom name="axis_1_second_again" type="sphere" size="0.01" friction="0.25 0.1250015 0.0625" solref="-4 -2"/>
+
+        <!-- Rolling friction -->
+        <geom name="axis_2_first" type="sphere" size="0.01" friction="0.375 0.125 0.0625" solref="-4 -2"/>
+        <geom name="axis_2_second" type="sphere" size="0.01" friction="0.375 0.125 0.0625015" solref="-4 -2"/>
+        <geom name="axis_2_middle" type="sphere" size="0.01" friction="0.375 0.125 0.06250075" solref="-4 -2"/>
+        <geom name="axis_2_second_again" type="sphere" size="0.01" friction="0.375 0.125 0.0625015" solref="-4 -2"/>
+
+        <!-- Contact stiffness -->
+        <geom name="axis_3_first" type="sphere" size="0.01" friction="0.5 0.125 0.0625" solref="-4 -2"/>
+        <geom name="axis_3_second" type="sphere" size="0.01" friction="0.5 0.125 0.0625" solref="-4.0000015 -2"/>
+        <geom name="axis_3_middle" type="sphere" size="0.01" friction="0.5 0.125 0.0625" solref="-4.00000075 -2"/>
+        <geom name="axis_3_second_again" type="sphere" size="0.01" friction="0.5 0.125 0.0625" solref="-4.0000015 -2"/>
+
+        <!-- Contact damping -->
+        <geom name="axis_4_first" type="sphere" size="0.01" friction="0.625 0.125 0.0625" solref="-4 -2"/>
+        <geom name="axis_4_second" type="sphere" size="0.01" friction="0.625 0.125 0.0625" solref="-4 -2.0000015"/>
+        <geom name="axis_4_middle" type="sphere" size="0.01" friction="0.625 0.125 0.0625" solref="-4 -2.00000075"/>
+        <geom name="axis_4_second_again" type="sphere" size="0.01" friction="0.625 0.125 0.0625" solref="-4 -2.0000015"/>
+
+        <!-- 1e-6 rounds below the strict tolerance in float32; the next float32 is outside it. -->
+        <geom name="zero" type="sphere" size="0.01" friction="0 0.25 0.0625" solref="-8 -2"/>
+        <geom name="inside" type="sphere" size="0.01" friction="9.9999988378840499e-07 0.25 0.0625" solref="-8 -2"/>
+        <geom name="edge" type="sphere" size="0.01" friction="1e-6 0.25 0.0625" solref="-8 -2"/>
+        <geom name="outside" type="sphere" size="0.01" friction="1.0000001111620804e-6 0.25 0.0625" solref="-8 -2"/>
+
+        <!-- These source values are close to each other but not after the first rounds to 0.5. -->
+        <geom name="rounded" type="sphere" size="0.01" friction="0.50000002 0.25 0.0625" solref="-9 -2"/>
+        <geom name="beyond_rounded" type="sphere" size="0.01" friction="0.50000101 0.25 0.0625" solref="-9 -2"/>
+    </worldbody>
+</mujoco>
