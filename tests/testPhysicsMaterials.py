@@ -142,3 +142,71 @@ class TestPhysicsMaterials(ConverterTestCase):
         materials_stage: Usd.Stage = Usd.Stage.Open(materials_layer_path.as_posix())
         visual_materials_scope = materials_stage.GetPrimAtPath("/physics_materials/Materials")
         self.assertEqual(len(visual_materials_scope.GetChildren()), 2)
+
+    def test_material_matching_uses_authored_values_and_first_match(self):
+        """Match float-authored values within tolerance, using the first matching material."""
+        model = pathlib.Path("./tests/data/physics_material_matching.xml")
+        asset = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
+        stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+
+        def binding(name):
+            prim = stage.GetPrimAtPath(f"/matching/Geometry/{name}")
+            return UsdShade.MaterialBindingAPI(prim).GetDirectBinding(materialPurpose="physics").GetMaterialPath()
+
+        for axis in range(5):
+            with self.subTest(axis=axis):
+                first = binding(f"axis_{axis}_first")
+                second = binding(f"axis_{axis}_second")
+                self.assertNotEqual(first, second)
+                self.assertEqual(binding(f"axis_{axis}_middle"), first)
+                self.assertEqual(binding(f"axis_{axis}_second_again"), second)
+
+        self.assertEqual(binding("inside"), binding("zero"))
+        # The source value 1e-6 rounds just below the strict tolerance in USD.
+        self.assertEqual(binding("edge"), binding("zero"))
+        self.assertNotEqual(binding("outside"), binding("zero"))
+        self.assertNotEqual(binding("rounded"), binding("beyond_rounded"))
+        self.assertEqual(stage.GetPrimAtPath(binding("rounded")).GetAttribute("physics:dynamicFriction").Get(), 0.5)
+
+    def test_high_stiffness_materials_reuse_authored_values(self):
+        """Reuse identical float-authored values from distinct high-stiffness sources."""
+        model = pathlib.Path("./tests/data/physics_material_high_stiffness.xml")
+        asset = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
+        stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
+
+        def binding(name):
+            prim = stage.GetPrimAtPath(f"/stiff/Geometry/{name}")
+            return UsdShade.MaterialBindingAPI(prim).GetDirectBinding(materialPurpose="physics").GetMaterialPath()
+
+        path = binding("first")
+        for name in ("first_again", "near", "near_again"):
+            self.assertEqual(binding(name), path)
+        material = stage.GetPrimAtPath(path)
+        self.assertEqual(material.GetAttribute("newton:contactStiffness").Get(), 100003.0)
+        self.assertEqual(material.GetAttribute("newton:contactDamping").Get(), 50.0)
+        scope = stage.GetPrimAtPath("/stiff/Physics")
+        self.assertEqual(len([child for child in scope.GetChildren() if child.HasAPI(UsdPhysics.MaterialAPI)]), 1)
+
+    def test_material_cache_is_owned_by_each_conversion(self):
+        """Guard against reusing another conversion's stage-local material cache."""
+        converter = mujoco_usd_converter.Converter()
+        model = pathlib.Path("./tests/data/physics_material_matching.xml")
+        stages = []
+        for i in range(2):
+            asset = converter.convert(model, pathlib.Path(self.tmpDir()) / f"stage_{i}")
+            stages.append(Usd.Stage.Open(asset.path))
+
+        for stage in stages:
+            self.assertIsValidUsd(stage)
+            paths = []
+            for name, expected in (("axis_0_first", 0.125), ("axis_1_first", 0.25)):
+                prim = stage.GetPrimAtPath(f"/matching/Geometry/{name}")
+                path = UsdShade.MaterialBindingAPI(prim).GetDirectBinding(materialPurpose="physics").GetMaterialPath()
+                paths.append(path)
+                material = stage.GetPrimAtPath(path)
+                self.assertTrue(material.IsValid())
+                self.assertEqual(material.GetAttribute("physics:dynamicFriction").Get(), expected)
+                self.assertEqual(material.GetAttribute("physics:staticFriction").Get(), expected)
+            self.assertNotEqual(*paths)

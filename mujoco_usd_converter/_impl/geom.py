@@ -359,22 +359,24 @@ def apply_physics(geom_prim: Usd.Prim, geom: mujoco.MjsGeom, data: ConversionDat
     # FUTURE: collision filtering
 
 
+_MATERIAL_TOLERANCE = 1e-6
+
+
 def acquire_physics_material(geom: mujoco.MjsGeom, data: ConversionData) -> UsdShade.Material:
     sliding_friction = geom.friction[0]
     torsional_friction = geom.friction[1]
     rolling_friction = geom.friction[2]
     ke, kd = solref_to_stiffness_damping(geom.solref)
-    material_hash = (sliding_friction, torsional_friction, rolling_friction, ke, kd)
+    # USD authors each material value as a float, so match in that precision.
+    material_hash = tuple(float(np.float32(value)) for value in (sliding_friction, torsional_friction, rolling_friction, ke, kd))
+    for values, material in data.physics_materials:
+        if _material_hash_close(material_hash, values):
+            return material
 
-    # check for an existing physics material with the same values
     physics_scope = data.content[Tokens.Physics].GetDefaultPrim().GetChild(Tokens.Physics)
-    for child in physics_scope.GetChildren():
-        if child.HasAPI(UsdPhysics.MaterialAPI):
-            physics_material: UsdPhysics.MaterialAPI = UsdPhysics.MaterialAPI(child.GetPrim())
-            if _material_hash_close(material_hash, hash_physics_material(physics_material)):
-                return UsdShade.Material(physics_material)
-
-    return create_physics_material(physics_scope, geom, data)
+    material = create_physics_material(physics_scope, geom, data)
+    data.physics_materials.append((material_hash, material))
+    return material
 
 
 def create_physics_material(physics_materials: Usd.Prim, geom: mujoco.MjsGeom, data: ConversionData) -> UsdShade.Material:
@@ -403,16 +405,7 @@ def create_physics_material(physics_materials: Usd.Prim, geom: mujoco.MjsGeom, d
     return material
 
 
-def hash_physics_material(material: UsdPhysics.MaterialAPI) -> tuple[float, ...]:
-    sliding_friction = material.GetDynamicFrictionAttr().Get()
-    torsional_friction = material.GetPrim().GetAttribute("newton:torsionalFriction").Get()
-    rolling_friction = material.GetPrim().GetAttribute("newton:rollingFriction").Get()
-    ke = material.GetPrim().GetAttribute("newton:contactStiffness").Get()
-    kd = material.GetPrim().GetAttribute("newton:contactDamping").Get()
-    return (sliding_friction, torsional_friction, rolling_friction, ke, kd)
-
-
-def _material_hash_close(a: tuple[float, ...], b: tuple[float, ...], tol: float = 1e-6) -> bool:
+def _material_hash_close(a: tuple[float, ...], b: tuple[float, ...], tol: float = _MATERIAL_TOLERANCE) -> bool:
     return len(a) == len(b) and all(x == y or abs(x - y) < tol for x, y in zip(a, b))
 
 
