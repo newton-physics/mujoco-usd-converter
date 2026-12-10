@@ -1,0 +1,19 @@
+<mujoco model="inline">
+    <asset>
+        <mesh name="scaled" vertex="0 0 0  1 0 0  0 1 0  0 0 1" scale="2 3 4"/>
+        <mesh name="reflected" vertex="0 0 0  1 0 0  0 1 0  0 0 1" scale="-2 3 4"
+              refpos=".25 .5 .75" refquat=".7071067811865476 0 0 .7071067811865476"
+              normal="0 0 1  0 0 1  0 0 1  0 0 1"
+              texcoord="0 0  1 0  0 1  1 1"/>
+        <mesh name="cloud" vertex="-1 -1 -1  1 -1 -1  -1 1 -1  1 1 -1
+                                   -1 -1 1   1 -1 1   -1 1 1   1 1 1  0 0 0"/>
+        <mesh name="sphere" builtin="sphere" params="2"/>
+    </asset>
+    <worldbody>
+        <geom name="scaledGeom" type="mesh" mesh="scaled" pos="1 2 3"
+              quat=".7071067811865476 0 0 .7071067811865476"/>
+        <geom name="reflectedGeom" type="mesh" mesh="reflected" pos="-1 -2 -3"/>
+        <geom name="cloudGeom" type="mesh" mesh="cloud"/>
+        <geom name="sphereGeom" type="mesh" mesh="sphere" pos="4 0 0"/>
+    </worldbody>
+</mujoco>

@@ -1,5 +1,10 @@
 # Unreleased
 
+## Features
+
+- Added conversion of inline and builtin MJCF meshes
+  - The converted geometry includes MuJoCo's generated convex-hull faces when no faces are provided
+
 ## Fixes
 
 - Reused physics materials whose contact parameters match at the precision authored in USD
