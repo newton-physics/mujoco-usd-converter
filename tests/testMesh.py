@@ -22,8 +22,16 @@ class TestMesh(ConverterTestCase):
         asset = mujoco_usd_converter.Converter().convert(model_path, self.tmpDir())
         stage = Usd.Stage.Open(asset.path)
         # Meshes without source normals leave them for USD consumers to compute.
-        self.validationEngine.disable_rule(usd_validation_nvidia.NormalsExistChecker)
-        self.assertIsValidUsd(stage)
+        self.assertIsValidUsd(
+            stage,
+            issuePredicates=[
+                usd_validation_nvidia.IssuePredicates.And(
+                    usd_validation_nvidia.IssuePredicates.IsRule(usd_validation_nvidia.NormalsExistChecker),
+                    usd_validation_nvidia.IssuePredicates.MatchesToken(f"</inline/Geometry/{name}>"),
+                )
+                for name in ("scaledGeom", "cloudGeom", "sphereGeom")
+            ],
+        )
 
         expected_points = {
             "scaledGeom": {(1, 2, 3), (1, 4, 3), (-2, 2, 3), (1, 2, 7)},
@@ -97,8 +105,16 @@ class TestMesh(ConverterTestCase):
         asset = mujoco_usd_converter.Converter().convert(model_path, self.tmpDir())
         stage = Usd.Stage.Open(asset.path)
         # Meshes without source normals leave them for USD consumers to compute.
-        self.validationEngine.disable_rule(usd_validation_nvidia.NormalsExistChecker)
-        self.assertIsValidUsd(stage)
+        self.assertIsValidUsd(
+            stage,
+            issuePredicates=[
+                usd_validation_nvidia.IssuePredicates.And(
+                    usd_validation_nvidia.IssuePredicates.IsRule(usd_validation_nvidia.NormalsExistChecker),
+                    usd_validation_nvidia.IssuePredicates.MatchesToken(f"</discardvisual_inline_meshes/Geometry/payload/{name}>"),
+                )
+                for name in ("visualGeom", "collisionGeom")
+            ],
+        )
 
         visual = UsdGeom.Mesh(stage.GetPrimAtPath("/discardvisual_inline_meshes/Geometry/payload/visualGeom"))
         self.assertTrue(visual)
