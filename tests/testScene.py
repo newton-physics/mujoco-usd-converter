@@ -3,6 +3,7 @@
 
 import pathlib
 
+import usd_validation_nvidia
 import usdex.core
 import usdex.test
 from pxr import Gf, Sdf, Tf, Usd, UsdPhysics
@@ -312,7 +313,15 @@ class TestScene(ConverterTestCase):
         ):
             asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
         stage: Usd.Stage = Usd.Stage.Open(asset.path)
-        self.assertIsValidUsd(stage)
+        self.assertIsValidUsd(
+            stage,
+            issuePredicates=[
+                usd_validation_nvidia.IssuePredicates.And(
+                    usd_validation_nvidia.IssuePredicates.IsRule(usd_validation_nvidia.UsdValidationAttributeAllowedTokensChecker),
+                    usd_validation_nvidia.IssuePredicates.ContainsMessage("Value 'discrete' for attribute </PhysicsScene.mjc:option:integrator>"),
+                ),
+            ],
+        )
 
         scene: Usd.Prim = stage.GetPseudoRoot().GetChild("PhysicsScene")
         self.assertTrue(scene.HasAPI("MjcSceneAPI"))
