@@ -1,0 +1,19 @@
+<mujoco model="tendon_capstan_geom">
+    <worldbody>
+        <site name="anchor" pos="-0.3 0 1"/>
+        <geom name="post" type="cylinder" size="0.05 0.1" pos="0 0 1" zaxis="0 1 0"/>
+        <site name="post_side" pos="0 0 1.2"/>
+        <body name="load" pos="0.3 0 0.5">
+            <freejoint/>
+            <geom type="sphere" size="0.05"/>
+            <site name="hook"/>
+        </body>
+    </worldbody>
+    <tendon>
+        <spatial name="rope" stiffness="100">
+            <site site="anchor"/>
+            <geom geom="post" sidesite="post_side" capstan="0.5"/>
+            <site site="hook"/>
+        </spatial>
+    </tendon>
+</mujoco>

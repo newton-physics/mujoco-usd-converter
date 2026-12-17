@@ -178,5 +178,7 @@ class Converter:
             Tf.Warn("springyield is not supported")
         if any(not math.isnan(wrap.turns) for tendon in spec.tendons for wrap in tendon.path):
             Tf.Warn("tendon spools are not supported")
+        if any(wrap.capstan for tendon in spec.tendons for wrap in tendon.path):
+            Tf.Warn("tendon capstan friction is not supported")
         if spec.option.solmix != mujoco.mjtSolMix.mjSOLMIX_AVERAGE or spec.option.fricmix != mujoco.mjtFricMix.mjFRICMIX_MAX:
             Tf.Warn("the solmix and fricmix options are not supported")
