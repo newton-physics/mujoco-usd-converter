@@ -7,6 +7,7 @@
 - Added conversion of cameras to `UsdGeom.Camera` prims with `MjcCameraAPI`, which MuJoCo 4.2 added to the MjcPhysics schema
   - Cameras were previously skipped with a warning
   - USD cameras have a single focal length, so a camera with different horizontal and vertical focal lengths keeps the vertical one, with a warning
+  - A camera that targets the world body is converted without its target, with a warning, because MuJoCo's USD decoder cannot load a camera that targets the default prim
 
 ## Fixes
 

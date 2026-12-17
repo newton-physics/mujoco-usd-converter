@@ -6,7 +6,7 @@
   <worldbody>
     <camera name="overhead" pos="0 0 3" fovy="60"/>
     <camera name="ortho" pos="2 0 1" mode="targetbody" target="arm" projection="orthographic" fovy="1.5"/>
-    <camera pos="0 -2 1" xyaxes="1 0 0 0 0 1"/>
+    <camera pos="0 -2 1" xyaxes="1 0 0 0 0 1" mode="targetbodycom" target="forearm" output="distance normal segmentation"/>
     <body name="arm" pos="0 0 1">
       <freejoint/>
       <geom type="box" size="0.1 0.1 0.1"/>

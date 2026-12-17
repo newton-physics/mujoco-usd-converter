@@ -50,7 +50,10 @@ def convert_camera(parent: Usd.Prim, name: str, camera: mujoco.MjsCamera, data: 
 def convert_camera_targets(data: ConversionData):
     """Target the camera bodies, which are only known once every body has been converted."""
     for camera_prim, body_name in data.camera_targets:
-        if body_name in data.references[Tokens.PhysicsBodies]:
+        if body_name == data.spec.worldbody.name:
+            # MuJoCo's USD decoder resolves mjc:target by prim path, so it cannot load a camera that targets the default prim
+            Tf.Warn(f"Camera '{camera_prim.GetPath()}' targets the world body, which mjc:target cannot express; the target is not converted")
+        elif body_name in data.references[Tokens.PhysicsBodies]:
             camera_prim.GetRelationship("mjc:target").SetTargets([data.references[Tokens.PhysicsBodies][body_name].GetPath()])
         else:
             Tf.Warn(f"Target body '{body_name}' not found for camera '{camera_prim.GetPath()}'")

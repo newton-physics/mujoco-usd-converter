@@ -59,8 +59,12 @@ class TestCameras(ConverterTestCase):
 
     def test_unnamed(self):
         camera = self.get_camera("/cameras/Geometry/Camera")
-        self.assertFalse(usdex.core.getDisplayName(camera.GetPrim()))
-        self.assertTrue(Gf.IsClose(usdex.core.getLocalTransform(camera.GetPrim()).GetTranslation(), Gf.Vec3d(0, -2, 1), 1e-6))
+        prim = camera.GetPrim()
+        self.assertFalse(usdex.core.getDisplayName(prim))
+        self.assertTrue(Gf.IsClose(usdex.core.getLocalTransform(prim).GetTranslation(), Gf.Vec3d(0, -2, 1), 1e-6))
+        self.assertEqual(prim.GetAttribute("mjc:mode").Get(), "targetbodycom")
+        self.assertEqual(prim.GetRelationship("mjc:target").GetTargets(), [Sdf.Path("/cameras/Geometry/arm/forearm")])
+        self.assertEqual(list(prim.GetAttribute("mjc:output").Get()), ["distance", "normal", "segmentation"])
 
     def test_pixel_intrinsics(self):
         camera = self.get_camera("/cameras/Geometry/arm/wrist")
@@ -135,3 +139,35 @@ class TestCameraWarnings(ConverterTestCase):
         camera = UsdGeom.Camera(stage.GetPrimAtPath("/camera_anisotropic/Geometry/stretched"))
         # the vertical focal length is kept, at 500 pixels that are 0.0027 / 480 m tall
         self.assertAlmostEqual(camera.GetFocalLengthAttr().Get(), 500 * 0.0027 / 480 * 10, places=6)
+
+    def test_world_target_warns(self):
+        model = pathlib.Path("./tests/data/camera_world_target.xml")
+        with usdex.test.ScopedDiagnosticChecker(
+            self,
+            [(Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*targets the world body, which mjc:target cannot express.*")],
+            level=usdex.core.DiagnosticsLevel.eWarning,
+        ):
+            asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
+        stage: Usd.Stage = Usd.Stage.Open(asset.path)
+        prim = stage.GetPrimAtPath("/camera_world_target/Geometry/origin")
+        self.assertEqual(prim.GetAttribute("mjc:mode").Get(), "targetbody")
+        self.assertFalse(prim.GetRelationship("mjc:target").HasAuthoredTargets())
+
+    def test_missing_target_warns(self):
+        # MuJoCo cannot compile a camera with an unknown target, so the clipping range falls back to an extent of 1
+        model = pathlib.Path("./tests/data/camera_missing_target.xml")
+        with usdex.test.ScopedDiagnosticChecker(
+            self,
+            [
+                (Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*Unable to compile the model to compute the camera clipping range.*"),
+                (Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*Target body 'missing' not found.*"),
+            ],
+            level=usdex.core.DiagnosticsLevel.eWarning,
+        ):
+            asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
+        stage: Usd.Stage = Usd.Stage.Open(asset.path)
+        camera = UsdGeom.Camera(stage.GetPrimAtPath("/camera_missing_target/Geometry/lost"))
+        clipping_range = camera.GetClippingRangeAttr().Get()
+        self.assertAlmostEqual(clipping_range[0], 0.01, places=6)
+        self.assertAlmostEqual(clipping_range[1], 50, places=4)
+        self.assertFalse(camera.GetPrim().GetRelationship("mjc:target").HasAuthoredTargets())
