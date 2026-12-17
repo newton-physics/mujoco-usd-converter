@@ -4,7 +4,7 @@ import math
 
 import mujoco
 import usdex.core
-from pxr import Gf, Tf, Usd, UsdGeom, Vt
+from pxr import Gf, Tf, Usd, Vt
 
 from .data import ConversionData, Tokens
 from .utils import set_schema_attribute, set_transform
@@ -23,12 +23,11 @@ def convert_cameras(parent: Usd.Prim, body: mujoco.MjsBody, data: ConversionData
 
 
 def convert_camera(parent: Usd.Prim, name: str, camera: mujoco.MjsCamera, data: ConversionData) -> Usd.Prim:
-    gf_camera = get_gf_camera(camera, data)
-    # defineCamera reads the Gf.Camera transform in world space, so start the camera at its parent's
-    # origin and let set_transform pose it within the parent
-    gf_camera.transform = UsdGeom.XformCache().GetLocalToWorldTransform(parent)
-    usd_camera = usdex.core.defineCamera(parent, name, gf_camera)
+    usd_camera = usdex.core.defineCamera(parent, name, get_gf_camera(camera, data))
     camera_prim = usd_camera.GetPrim()
+    # defineCamera reads the Gf.Camera transform in world space, so it authors the inverse of the parent's
+    # world transform; reset it before set_transform composes the camera's pose with it
+    usdex.core.setLocalTransform(camera_prim, Gf.Transform())
     if name != camera.name and camera.name:
         usdex.core.setDisplayName(camera_prim, camera.name)
     # USD and MuJoCo cameras both look along their -Z axis with +Y up, so the pose carries over unchanged
