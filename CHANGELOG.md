@@ -4,6 +4,9 @@
 
 - Added conversion of inline and builtin MJCF meshes
   - The converted geometry includes MuJoCo's generated convex-hull faces when no faces are provided
+- Added conversion of cameras to `UsdGeom.Camera` prims with `MjcCameraAPI`, which MuJoCo 4.2 added to the MjcPhysics schema
+  - Cameras were previously skipped with a warning
+  - USD cameras have a single focal length, so a camera with different horizontal and vertical focal lengths keeps the vertical one, with a warning
 
 ## Fixes
 

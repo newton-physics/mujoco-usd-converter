@@ -15,6 +15,7 @@ from pxr import Sdf, Tf, Usd, UsdGeom, UsdPhysics
 from ._flatten import export_flattened
 from .actuator import convert_actuators
 from .body import convert_bodies
+from .camera import convert_camera_targets
 from .data import ConversionData, Tokens
 from .equality import convert_equalities
 from .exclude import convert_excludes
@@ -129,6 +130,7 @@ class Converter:
 
         # author the kinematic tree
         convert_bodies(data)
+        convert_camera_targets(data)
 
         # author the tendons
         convert_tendons(data)
@@ -157,8 +159,6 @@ class Converter:
         return Sdf.AssetPath(asset_identifier)
 
     def warn(self, spec: mujoco.MjSpec):
-        if spec.cameras:
-            Tf.Warn("cameras are not supported")
         if spec.lights:
             Tf.Warn("lights are not supported")
         if spec.keys:

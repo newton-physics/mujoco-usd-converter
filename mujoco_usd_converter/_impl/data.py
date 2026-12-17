@@ -38,6 +38,7 @@ class ConversionData:
     openpbr: bool
     comment: str
     physics_materials: list[tuple[tuple[float, ...], UsdShade.Material]] = field(default_factory=list)
+    camera_targets: list[tuple[Usd.Prim, str]] = field(default_factory=list)
 
     def get_model(self) -> mujoco.MjModel:
         """Compile the spec on demand, caching the result. Raises if compilation fails.
