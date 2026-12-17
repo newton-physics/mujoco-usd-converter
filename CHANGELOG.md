@@ -4,6 +4,10 @@
 
 - Added conversion of inline and builtin MJCF meshes
   - The converted geometry includes MuJoCo's generated convex-hull faces when no faces are provided
+- Added conversion of cameras to `UsdGeom.Camera` prims with `MjcCameraAPI`, which MuJoCo 4.2 added to the MjcPhysics schema
+  - Cameras were previously skipped with a warning
+  - USD cameras have a single focal length, so a camera with different horizontal and vertical focal lengths keeps the vertical one, with a warning
+  - A camera that targets the world body is converted without its target, with a warning, because MuJoCo's USD decoder cannot load a camera that targets the default prim
 
 ## Fixes
 
@@ -13,9 +17,12 @@
 - Fixed `equality/connect` and `equality/weld` joints disabling collisions between their bodies in USD
   - `physics:collisionEnabled` is now authored `true` on those joints
   - Explicit contact exclusions and other collision filters still apply
+- Added a warning for MuJoCo 4.2's tendon capstan friction, which is not supported
+  - The MjcPhysics schema has no capstan friction attributes, so a tendon's frictional sites and wrapping geoms are converted as frictionless bends
 
 ## Dependencies
 
+- Updated to `mujoco-core>=4.2.0,<4.3` to align with Newton 1.10
 - Updated to `usd-exchange>=3.1.0,<4`, which still uses OpenUSD 26.08
 - Updated to `tinyobjloader>=2.0.1,<3`, its first stable 2.0 release
   - Installing on Python 3.13 no longer builds `tinyobjloader` from source, which required a C++ compiler

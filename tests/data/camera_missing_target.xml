@@ -1,0 +1,5 @@
+<mujoco model="camera_missing_target">
+  <worldbody>
+    <camera name="lost" pos="1 1 1" mode="targetbody" target="missing"/>
+  </worldbody>
+</mujoco>

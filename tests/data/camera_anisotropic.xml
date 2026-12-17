@@ -1,0 +1,5 @@
+<mujoco model="camera_anisotropic">
+  <worldbody>
+    <camera name="stretched" resolution="640 480" sensorsize="0.0036 0.0027" focalpixel="600 500"/>
+  </worldbody>
+</mujoco>

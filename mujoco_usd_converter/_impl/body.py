@@ -6,6 +6,7 @@ import numpy as np
 import usdex.core
 from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics, Vt
 
+from .camera import convert_cameras
 from .data import ConversionData, Tokens
 from .geom import convert_geom, get_geom_name
 from .joint import convert_joints
@@ -142,6 +143,8 @@ def convert_body(parent: Usd.Prim, name: str, body: mujoco.MjsBody, data: Conver
             site_over.ApplyAPI("MjcSiteAPI")
             site_over.ApplyAPI("NewtonSiteAPI")
             set_schema_attribute(site_over, "mjc:group", site.group)
+
+    convert_cameras(parent=body_prim, body=body, data=data)
 
     if body != data.spec.worldbody:
         body_over = data.content[Tokens.Physics].OverridePrim(body_prim.GetPath())

@@ -573,3 +573,20 @@ class TestTendons(ConverterTestCase):
             asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
         stage: Usd.Stage = Usd.Stage.Open(asset.path)
         self.assertIsValidUsd(stage)
+
+    def test_capstan_site_warns(self):
+        # The MjcPhysics schema has no capstan friction attributes, so the bend converts as frictionless
+        self.__assert_capstan_warns(pathlib.Path("./tests/data/tendon_capstan_site.xml"))
+
+    def test_capstan_geom_warns(self):
+        self.__assert_capstan_warns(pathlib.Path("./tests/data/tendon_capstan_geom.xml"))
+
+    def __assert_capstan_warns(self, model: pathlib.Path):
+        with usdex.test.ScopedDiagnosticChecker(
+            self,
+            [(Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*tendon capstan friction is not supported.*")],
+            level=usdex.core.DiagnosticsLevel.eWarning,
+        ):
+            asset: Sdf.AssetPath = mujoco_usd_converter.Converter().convert(model, self.tmpDir())
+        stage: Usd.Stage = Usd.Stage.Open(asset.path)
+        self.assertIsValidUsd(stage)
