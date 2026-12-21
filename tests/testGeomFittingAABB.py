@@ -18,7 +18,7 @@ class TestGeomFittingAABB(ConverterTestCase):
             self,
             [
                 (Tf.TF_DIAGNOSTIC_WARNING_TYPE, r"Parent body name not found \(geom id: 1\)"),
-                (Tf.TF_DIAGNOSTIC_WARNING_TYPE, "Unsupported or unknown geom type mjtGeom.mjGEOM_ELLIPSOID for geom 'ellipsoid'"),
+                (Tf.TF_DIAGNOSTIC_WARNING_TYPE, "Ellipsoid 'ellipsoid' is approximated by a mesh, as USD has no ellipsoid type"),
             ],
             level=usdex.core.DiagnosticsLevel.eWarning,
         ):
@@ -28,8 +28,8 @@ class TestGeomFittingAABB(ConverterTestCase):
         self.validationEngine.disable_rule(usd_validation_nvidia.WeldChecker)
         self.assertIsValidUsd(self.stage)
 
-    def test_geom_fitting_unsupported(self):
-        # Check that no unsupported fitting types are specified.
+    def test_geom_fitting_ellipsoid(self):
+        # The fitted ellipsoid is approximated by a mesh, next to the visual mesh that it is fitted to.
         default_prim = self.stage.GetDefaultPrim()
 
         prim_path = f"{default_prim.GetPath()}/Geometry/fitting_ellipsoid_no_transform"
@@ -37,10 +37,14 @@ class TestGeomFittingAABB(ConverterTestCase):
         self.assertTrue(prim)
         self.assertTrue(prim.IsA(UsdGeom.Xform))
 
-        # Since type="ellipsoid" should not have been generated, there are two child prims: "complex_cube" and "PhysicsFixedJoint".
-        self.assertEqual(len(prim.GetChildren()), 2)
+        self.assertEqual([child.GetName() for child in prim.GetChildren()], ["ellipsoid_visual", "ellipsoid", "PhysicsFixedJoint"])
 
         prim_path = f"{default_prim.GetPath()}/Geometry/fitting_ellipsoid_no_transform/ellipsoid_visual"
+        prim = self.stage.GetPrimAtPath(prim_path)
+        self.assertTrue(prim)
+        self.assertTrue(prim.IsA(UsdGeom.Mesh))
+
+        prim_path = f"{default_prim.GetPath()}/Geometry/fitting_ellipsoid_no_transform/ellipsoid"
         prim = self.stage.GetPrimAtPath(prim_path)
         self.assertTrue(prim)
         self.assertTrue(prim.IsA(UsdGeom.Mesh))

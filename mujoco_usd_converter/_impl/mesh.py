@@ -11,13 +11,15 @@ import usdex.core
 from pxr import Gf, Tf, Usd, UsdGeom, Vt
 
 from .data import ConversionData, Tokens
+from .ellipsoid import tessellate_unit_ellipsoid
 from .numpy import convert_quatf, convert_vec3d, convert_vec3f, convert_vec3f_array
 
 __all__ = ["convert_meshes"]
 
 
 def convert_meshes(data: ConversionData):
-    if not len(data.spec.meshes):
+    has_ellipsoids = any(geom.type == mujoco.mjtGeom.mjGEOM_ELLIPSOID for geom in [*data.spec.geoms, *data.spec.sites])
+    if not len(data.spec.meshes) and not has_ellipsoids:
         return
 
     # discardvisual removes visual-only meshes from the compiled model, so read them from
@@ -40,6 +42,9 @@ def convert_meshes(data: ConversionData):
         if source_name != safe_name:
             usdex.core.setDisplayName(mesh_prim, source_name)
         convert_mesh(mesh_prim, mesh, data)
+
+    if has_ellipsoids:
+        data.references[Tokens.Ellipsoid] = {Tokens.Ellipsoid: define_ellipsoid(geo_scope, data).GetPrim()}
 
     usdex.core.saveStage(data.libraries[Tokens.Geometry], comment=f"Mesh Library for {data.spec.modelname}. {data.comment}")
 
@@ -72,6 +77,18 @@ def convert_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData):
         )
 
     set_mesh_transform(mesh_prim, mesh)
+
+
+def define_ellipsoid(geo_scope: Usd.Prim, data: ConversionData) -> UsdGeom.Mesh:
+    points, normals, faces = tessellate_unit_ellipsoid()
+    return usdex.core.definePolyMesh(
+        geo_scope,
+        data.name_cache.getPrimName(geo_scope, Tokens.Ellipsoid),
+        Vt.IntArray(len(faces), 3),
+        Vt.IntArray.FromNumpy(faces.reshape(-1).astype(np.int32)),
+        convert_vec3f_array(points.astype(np.float32)),
+        usdex.core.Vec3fPrimvarData(UsdGeom.Tokens.vertex, convert_vec3f_array(normals.astype(np.float32))),
+    )
 
 
 def convert_inline_mesh(prim: Usd.Prim, mesh: mujoco.MjsMesh, data: ConversionData) -> UsdGeom.Mesh:

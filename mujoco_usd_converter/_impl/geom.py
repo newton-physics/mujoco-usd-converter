@@ -40,7 +40,7 @@ def get_geom_name(geom: mujoco.MjsGeom) -> str:
     elif geom.type == mujoco.mjtGeom.mjGEOM_CAPSULE:
         return UsdGeom.Tokens.Capsule
     elif geom.type == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
-        return "Ellipsoid"
+        return Tokens.Ellipsoid
     elif geom.type == mujoco.mjtGeom.mjGEOM_HFIELD:
         return "HField"
     elif geom.type == mujoco.mjtGeom.mjGEOM_SDF:
@@ -64,6 +64,8 @@ def convert_geom(parent: Usd.Prim, name: str, geom: mujoco.MjsGeom, data: Conver
         geom_prim = convert_cylinder(parent, name, geom, data)
     elif geom.type == mujoco.mjtGeom.mjGEOM_CAPSULE:
         geom_prim = convert_capsule(parent, name, geom, data)
+    elif geom.type == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
+        geom_prim = convert_ellipsoid(parent, name, geom, data)
     else:
         Tf.Warn(f"Unsupported or unknown geom type {geom.type} for geom '{source_name}'")
         return Usd.Prim()
@@ -75,7 +77,7 @@ def convert_geom(parent: Usd.Prim, name: str, geom: mujoco.MjsGeom, data: Conver
         usdex.core.setDisplayName(geom_prim.GetPrim(), source_name)
 
     if geom.material:
-        bind_material(geom_prim, geom.material, data)
+        bind_material(geom_prim, geom, data)
 
     # Always set color and opacity primvars
     color, opacity = convert_color(geom.rgba)
@@ -241,18 +243,39 @@ def convert_capsule(parent: Usd.Prim, name: str, geom: mujoco.MjsGeom, data: Con
     return capsule
 
 
-def bind_material(geom_prim: Usd.Prim, name: str, data: ConversionData):
+def convert_ellipsoid(parent: Usd.Prim, name: str, geom: mujoco.MjsGeom, data: ConversionData) -> UsdGeom.Mesh:
+    Tf.Warn(f"Ellipsoid '{get_geom_name(geom)}' is approximated by a mesh, as USD has no ellipsoid type")
+    mesh = UsdGeom.Mesh(usdex.core.defineReference(parent, data.references[Tokens.Ellipsoid][Tokens.Ellipsoid], name))
+
+    size, pos, orient = get_mesh_fitting(geom, data)
+    if size:
+        usdex.core.setLocalTransform(mesh.GetPrim(), pos, orient, Gf.Vec3f(size))
+    else:
+        start, end = get_fromto_vectors(geom)
+        if start is not None and end is not None:
+            width = length = geom.size[0]
+            height = (end - start).GetLength() / 2.0
+        else:
+            width, length, height = geom.size
+        # the referenced mesh is a unit sphere, so scale it by the semi-axes
+        mesh.AddScaleOp().Set(Gf.Vec3f(width, length, height))
+        set_transform(mesh, geom, data.spec)
+
+    return mesh
+
+
+def bind_material(geom_prim: Usd.Prim, geom: mujoco.MjsGeom, data: ConversionData):
     local_materials = data.content[Tokens.Materials].GetDefaultPrim().GetChild(Tokens.Materials)
-    ref_material: Usd.Prim = data.references[Tokens.Materials].get(name)
+    ref_material: Usd.Prim = data.references[Tokens.Materials].get(geom.material)
     if not ref_material:
-        Tf.RaiseRuntimeError(f"Material '{name}' not found in Material Library {data.libraries[Tokens.Materials].GetRootLayer().identifier}")
+        Tf.RaiseRuntimeError(f"Material '{geom.material}' not found in Material Library {data.libraries[Tokens.Materials].GetRootLayer().identifier}")
     material_prim = UsdShade.Material(local_materials.GetChild(ref_material.GetName()))
     if not material_prim:
         material_prim = UsdShade.Material(usdex.core.defineReference(local_materials, ref_material, ref_material.GetName()))
 
-    # Check if geom_prim is not a USD mesh type
+    # Check if geom_prim is not a USD mesh type, or is a tessellated ellipsoid, which has no texture coordinates
     prim = geom_prim.GetPrim()
-    if not prim.IsA(UsdGeom.Mesh):
+    if not prim.IsA(UsdGeom.Mesh) or geom.type == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
         # Check if material_prim's diffuseColor is bound to a texture
         has_diffuse_texture = False
         shader = usdex.core.computeEffectivePreviewSurfaceShader(material_prim)
@@ -335,6 +358,12 @@ def apply_physics(geom_prim: Usd.Prim, geom: mujoco.MjsGeom, data: ConversionDat
         if maxhullvert := get_maxhullvert(geom, data):
             set_schema_attribute(geom_over, "newton:maxHullVertices", maxhullvert)
     else:
+        if geom.type == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
+            mesh_collider: UsdPhysics.MeshCollisionAPI = UsdPhysics.MeshCollisionAPI.Apply(geom_over)
+            mesh_collider.CreateApproximationAttr().Set(UsdPhysics.Tokens.convexHull)
+            geom_over.ApplyAPI("NewtonMeshCollisionAPI")
+            # A runtime's default limit may be lower, e.g. 64 in Newton, which would noticeably shrink the ellipsoid
+            set_schema_attribute(geom_over, "newton:maxHullVertices", len(UsdGeom.Mesh(geom_prim).GetPointsAttr().Get()))
         if geom.typeinertia == mujoco.mjtGeomInertia.mjINERTIA_SHELL:
             geom_over.ApplyAPI("NewtonMassAPI")
             set_schema_attribute(geom_over, "newton:massModel", "shell")

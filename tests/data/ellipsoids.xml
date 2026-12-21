@@ -1,0 +1,32 @@
+<mujoco model="ellipsoids">
+  <compiler meshdir="assets" texturedir="assets"/>
+
+  <asset>
+    <mesh name="complex_cube" file="complex_cube.obj" scale="1.3 1.0 1.0"/>
+    <texture name="grid_texture" type="2d" file="grid.png"/>
+    <material name="Grid" texture="grid_texture"/>
+    <material name="Red" rgba="1 0 0 1"/>
+  </asset>
+
+  <worldbody>
+    <body name="body" pos="0 0 1">
+      <freejoint/>
+      <geom name="size" type="ellipsoid" size="0.05 0.1 0.2"/>
+      <geom name="transform" type="ellipsoid" size="0.05 0.1 0.2" pos="0.1 0.2 0.3" euler="30 40 50"/>
+      <geom name="fromto" type="ellipsoid" size="0.05" fromto="0 0 0 0.2 0.1 0.1"/>
+      <geom name="fitted" type="ellipsoid" mesh="complex_cube" pos="0.1 0 0" euler="10 20 30"/>
+      <frame name="frame" pos="0.1 0.2 0.3" euler="0 0 45">
+        <geom name="framed" type="ellipsoid" size="0.05 0.1 0.2"/>
+      </frame>
+      <geom type="ellipsoid" size="0.01 0.02 0.03"/>
+      <geom name="shell" type="ellipsoid" size="0.05 0.1 0.2" shellinertia="true"/>
+      <geom name="mass" type="ellipsoid" size="0.05 0.1 0.2" mass="2"/>
+      <geom name="density" type="ellipsoid" size="0.05 0.1 0.2" density="300"/>
+      <geom name="material" type="ellipsoid" size="0.05 0.1 0.2" material="Red"/>
+      <site name="site" type="ellipsoid" size="0.01 0.02 0.03" pos="0.1 0 0" euler="30 40 50"/>
+    </body>
+
+    <!-- A visual without mass, so that the body's mass comes only from the colliders above -->
+    <geom name="visual" type="ellipsoid" size="0.05 0.1 0.2" contype="0" conaffinity="0" mass="0" material="Grid"/>
+  </worldbody>
+</mujoco>
