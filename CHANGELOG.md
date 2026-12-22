@@ -4,6 +4,11 @@
 
 - Added conversion of inline and builtin MJCF meshes
   - The converted geometry includes MuJoCo's generated convex-hull faces when no faces are provided
+- Added conversion of ellipsoid geoms and sites, which were previously skipped
+  - They are approximated by a mesh, with a warning, as USD has no ellipsoid type
+  - All ellipsoids reference one mesh in the geometry library, scaled to their size
+  - The mesh has the volume of the ellipsoid, so a density gives it the same mass, and its points are 1.2% outside the ellipsoid
+  - Colliders use the `convexHull` approximation, with `newton:maxHullVertices` authored so that the hull keeps every point
 
 ## Fixes
 

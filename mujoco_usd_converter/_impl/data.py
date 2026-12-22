@@ -18,6 +18,8 @@ class Tokens:
     Textures = usdex.core.getTexturesToken()
     Payload = usdex.core.getPayloadToken()
     Physics = usdex.core.getPhysicsToken()
+    # The mesh in the geometry library that approximates every ellipsoid, separate from the meshes of the model to avoid clashes
+    Ellipsoid = "Ellipsoid"
     # Mujoco element types exist within namespaces, use separate dictionaries to avoid clashes
     PhysicsBodies = "PhysicsBodies"
     PhysicsJoints = "PhysicsJoints"

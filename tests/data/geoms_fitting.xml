@@ -48,7 +48,7 @@
       <geom name="capsule" type="capsule" mesh="complex_cube" rgba="1 0 1 0.3"/>
     </body>
 
-    <!-- Unsupported geometric primitive. -->
+    <!-- Fitting with an ellipsoid, which is approximated by a mesh. -->
     <body name="fitting_ellipsoid_no_transform" childclass="base" pos="8 0 0">
       <geom name="ellipsoid_visual" class="visual" type="mesh" mesh="complex_cube"/>
       <geom name="ellipsoid" type="ellipsoid" mesh="complex_cube" rgba="1 0 1 0.3"/>
